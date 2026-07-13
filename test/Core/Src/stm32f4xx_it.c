@@ -22,6 +22,7 @@
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "dual_imu_app.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -59,6 +60,7 @@ extern DMA_HandleTypeDef hdma_usart1_rx;
 extern DMA_HandleTypeDef hdma_usart1_tx;
 extern UART_HandleTypeDef huart1;
 /* USER CODE BEGIN EV */
+extern DualImuApp_t dual_imu_app;
 
 /* USER CODE END EV */
 
@@ -243,5 +245,14 @@ void DMA2_Stream7_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
+{
+  if (HAL_UARTEx_GetRxEventType(huart) == HAL_UART_RXEVENT_HT)
+  {
+    return;
+  }
+  DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size);
+}
 
 /* USER CODE END 1 */

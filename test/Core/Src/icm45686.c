@@ -9,7 +9,7 @@
 #define REG_WHO_AM_I 0x72U
 #define REG_IREG_ADDR_15_8 0x7CU
 #define REG_MISC2 0x7FU
-#define READ_BIT 0x80U
+#define ICM45686_SPI_READ_BIT 0x80U
 #define SPI_TIMEOUT_MS 100U
 
 static void cs(GPIO_PinState state)
@@ -20,7 +20,7 @@ static void cs(GPIO_PinState state)
 static HAL_StatusTypeDef transfer_read(ICM45686_HandleTypeDef *h, uint8_t reg,
                                        uint8_t *data, uint16_t length)
 {
-    uint8_t address = reg | READ_BIT;
+    uint8_t address = reg | ICM45686_SPI_READ_BIT;
     HAL_StatusTypeDef result;
     cs(GPIO_PIN_RESET);
     result = HAL_SPI_Transmit(h->spi, &address, 1U, SPI_TIMEOUT_MS);

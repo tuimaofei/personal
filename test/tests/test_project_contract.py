@@ -57,6 +57,8 @@ class ProjectContractTest(unittest.TestCase):
         cls.dma_c = (PROJECT_ROOT / "Core/Src/dma.c").read_text(encoding="utf-8")
         cls.it_c = (PROJECT_ROOT / "Core/Src/stm32f4xx_it.c").read_text(encoding="utf-8")
         cls.it_h = (PROJECT_ROOT / "Core/Inc/stm32f4xx_it.h").read_text(encoding="utf-8")
+        cls.main_c = (PROJECT_ROOT / "Core/Src/main.c").read_text(encoding="utf-8")
+        cls.project = (PROJECT_ROOT / "MDK-ARM/test.uvprojx").read_text(encoding="utf-8")
 
     def assert_ioc_lines(self, *lines):
         values = set(self.ioc.splitlines())
@@ -150,6 +152,8 @@ class ProjectContractTest(unittest.TestCase):
         self.assertLess(set_high, configure)
         self.assertIn("GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;", self.gpio_c)
         self.assertIn("GPIO_InitStruct.Pull = GPIO_PULLUP;", self.gpio_c)
+        icm_source = (PROJECT_ROOT / "Core/Src/icm45686.c").read_text(encoding="utf-8")
+        self.assertNotIn("#define READ_BIT", icm_source)
 
     def test_generated_uart_dma_and_irq_contract(self):
         self.assertIn("huart1.Instance = USART1;", self.usart_c)
@@ -197,6 +201,39 @@ void Decoy_IRQHandler(void)
 
         with self.assertRaises(AssertionError):
             self.assert_usart3_gpio_contract(mutated)
+
+    def test_main_wires_only_application_orchestration(self):
+        for text in (
+            '#include "dual_imu_app.h"', '#include "dual_imu_telemetry.h"',
+            '#include "time_us.h"', '#include "vofa.h"',
+            "MX_USART3_UART_Init();", "TimeUs_Init();",
+            "DualImuApp_Init(&dual_imu_app, &hspi1, &huart1",
+            "VOFA_Init(&vofa, &huart3, 10000U);",
+            "DualImuTelemetry_Init(&telemetry, &dual_imu_app, &vofa);",
+            "DualImuApp_Task(&dual_imu_app, now_us);",
+            "DualImuTelemetry_Task(&telemetry, now_us);",
+        ):
+            self.assertIn(text, self.main_c)
+        self.assertNotIn("ICM45686_REG_", self.main_c)
+        self.assertNotIn("IMU_Attitude_Update", self.main_c)
+
+    def test_uart_idle_callback_forwards_only_non_half_events(self):
+        self.assertIn('#include "dual_imu_app.h"', self.it_c)
+        body = extract_braced_block_after(
+            self.it_c,
+            "void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)",
+        )
+        self.assertIn("HAL_UART_RXEVENT_HT", body)
+        self.assertIn("DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size);", body)
+
+    def test_keil_project_has_each_application_source_exactly_once(self):
+        names = (
+            "imu_attitude.c", "axis_map.c", "sample_scheduler.c", "time_us.c",
+            "icm45686.c", "YIS106.c", "dual_imu_app.c", "vofa.c",
+            "dual_imu_telemetry.c",
+        )
+        for name in names:
+            self.assertEqual(self.project.count(f"<FileName>{name}</FileName>"), 1, name)
 
     def test_attitude_source_is_exact_approved_algorithm(self):
         self.assertEqual(
