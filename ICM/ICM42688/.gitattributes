@@ -1,0 +1,3 @@
+# Never apply line-ending conversion or text diffs to PDF references.
+*.pdf binary
+*.PDF binary
