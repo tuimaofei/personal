@@ -2,7 +2,12 @@ param()
 
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$RepoRoot = (Resolve-Path (Join-Path $Root "..\..\..")).Path
+$RepoRoot = $Root
+while (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "YIS\YIS106+stm32f405_imu\MDK-ARM\imu_attitude.c"))) {
+    $Parent = Split-Path -Parent $RepoRoot
+    if ($Parent -eq $RepoRoot) { throw "cannot locate repository root containing approved IMU algorithm" }
+    $RepoRoot = $Parent
+}
 $Build = Join-Path $env:TEMP "f405-dual-imu-host-tests"
 New-Item -ItemType Directory -Force -Path $Build | Out-Null
 $Common = @("-std=c99", "-O2", "-Wall", "-Wextra", "-Werror")

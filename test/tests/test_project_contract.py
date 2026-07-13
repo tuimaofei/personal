@@ -4,7 +4,11 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = PROJECT_ROOT.parents[2]
+REPO_ROOT = next(
+    parent
+    for parent in PROJECT_ROOT.parents
+    if (parent / "YIS/YIS106+stm32f405_imu/MDK-ARM/imu_attitude.c").exists()
+)
 APPROVED_ATTITUDE = REPO_ROOT / "YIS/YIS106+stm32f405_imu/MDK-ARM"
 
 
