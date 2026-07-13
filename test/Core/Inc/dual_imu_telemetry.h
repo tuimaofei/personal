@@ -1,0 +1,50 @@
+#ifndef DUAL_IMU_TELEMETRY_H
+#define DUAL_IMU_TELEMETRY_H
+
+#include "dual_imu_app.h"
+#include "vofa.h"
+#include <stddef.h>
+
+typedef enum {
+    TELEM_MCU_TIME_S = 0, TELEM_ICM_TIME_S, TELEM_YIS_TIME_S,
+    TELEM_ICM_ACCEL_X, TELEM_ICM_ACCEL_Y, TELEM_ICM_ACCEL_Z,
+    TELEM_ICM_GYRO_X, TELEM_ICM_GYRO_Y, TELEM_ICM_GYRO_Z,
+    TELEM_YIS_ACCEL_X, TELEM_YIS_ACCEL_Y, TELEM_YIS_ACCEL_Z,
+    TELEM_YIS_GYRO_X, TELEM_YIS_GYRO_Y, TELEM_YIS_GYRO_Z,
+    TELEM_YIS_REF_Q0, TELEM_YIS_REF_Q1, TELEM_YIS_REF_Q2, TELEM_YIS_REF_Q3,
+    TELEM_ICM_Q0, TELEM_ICM_Q1, TELEM_ICM_Q2, TELEM_ICM_Q3,
+    TELEM_YIS_Q0, TELEM_YIS_Q1, TELEM_YIS_Q2, TELEM_YIS_Q3,
+    TELEM_ICM_BIAS_X, TELEM_ICM_BIAS_Y, TELEM_ICM_BIAS_Z,
+    TELEM_YIS_BIAS_X, TELEM_YIS_BIAS_Y, TELEM_YIS_BIAS_Z,
+    TELEM_ICM_ACC_TRUST, TELEM_YIS_ACC_TRUST,
+    TELEM_ICM_DT_S, TELEM_YIS_DT_S, TELEM_ICM_RATE_HZ, TELEM_YIS_RATE_HZ,
+    TELEM_STATUS_BITS, TELEM_ICM_SAMPLE_COUNT, TELEM_YIS_SAMPLE_COUNT,
+    TELEM_ICM_NOT_READY_COUNT, TELEM_ICM_SPI_ERROR_COUNT,
+    TELEM_ICM_ALL_ZERO_COUNT, TELEM_ICM_ALL_FF_COUNT,
+    TELEM_ICM_SAME_SAMPLE_COUNT, TELEM_ICM_RETRY_COUNT,
+    TELEM_YIS_INVALID_COUNT, TELEM_YIS_TIMESTAMP_FALLBACK_COUNT,
+    TELEM_YIS_DUPLICATE_COUNT,
+    DUAL_IMU_TELEMETRY_COUNT
+} DualImuTelemetryIndex_t;
+
+enum {
+    DUAL_IMU_STATUS_ICM_ONLINE = 1U << 0,
+    DUAL_IMU_STATUS_ALGORITHMS_INITIALIZED = 1U << 1,
+    DUAL_IMU_STATUS_ICM_ATTITUDE_UNRELIABLE = 1U << 2,
+    DUAL_IMU_STATUS_YIS_ATTITUDE_UNRELIABLE = 1U << 3
+};
+
+typedef struct {
+    DualImuApp_t *app;
+    VOFA_Handle_t *vofa;
+    uint32_t start_us;
+    uint8_t started;
+} DualImuTelemetry_t;
+
+size_t DualImuTelemetry_Pack(const DualImuApp_t *app, float mcu_time_s,
+                             float *frame, size_t capacity);
+void DualImuTelemetry_Init(DualImuTelemetry_t *telemetry,
+                           DualImuApp_t *app, VOFA_Handle_t *vofa);
+void DualImuTelemetry_Task(DualImuTelemetry_t *telemetry, uint32_t now_us);
+
+#endif

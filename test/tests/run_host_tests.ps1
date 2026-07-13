@@ -45,6 +45,17 @@ Build-And-Run "icm45686" @(
     (Join-Path $HostTests "test_icm45686.c"),
     (Join-Path $Src "icm45686.c")
 ) @($FakeHal, $Inc) -Math
+Build-And-Run "dual_imu_app" @(
+    (Join-Path $HostTests "test_dual_imu_app.c"),
+    (Join-Path $Src "dual_imu_app.c"),
+    (Join-Path $Src "axis_map.c"),
+    (Join-Path $Src "sample_scheduler.c"),
+    (Join-Path $Src "imu_attitude.c")
+) @($FakeHal, $Inc) -Math
+Build-And-Run "dual_imu_telemetry" @(
+    (Join-Path $HostTests "test_dual_imu_telemetry.c"),
+    (Join-Path $Src "dual_imu_telemetry.c")
+) @($FakeHal, $Inc)
 
 $RegressionDir = Join-Path $RepoRoot "YIS\tests\imu_attitude"
 Get-ChildItem -LiteralPath $RegressionDir -Filter "test_*.c" |
