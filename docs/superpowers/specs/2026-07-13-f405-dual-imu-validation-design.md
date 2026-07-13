@@ -44,6 +44,10 @@
 - VOFA JustFloat 输出；
 - 双路采样、状态管理和遥测编排。
 
+必须同步修改 `test/test.ioc`，使 CubeMX 工程本身完整描述本次使用的 GPIO、SPI1、USART1、USART3、DMA 和 NVIC 配置。生成后的 `spi.c/.h`、`usart.c/.h`、`dma.c/.h`、GPIO 初始化和中断入口必须与 `.ioc` 一致，后续重新打开或生成 CubeMX 工程不能丢失外设配置。
+
+所有 MCU 外设访问均使用 STM32F4 HAL：ICM45686 使用 HAL SPI 和 HAL GPIO，YIS106 使用 HAL UART Receive-to-Idle DMA，VOFA 使用 HAL UART。不得混用 LL 驱动或直接读写 SPI、UART、DMA、GPIO 外设寄存器。DWT 微秒计时是唯一允许使用 CMSIS Cortex-M 核心寄存器的模块，因为它不是对板级外设的旁路访问。
+
 不整体复制 F407 工程，避免带入 F407 引脚、8 MHz 晶振假设、旧姿态算法和不符合新原理图的串口分配。
 
 姿态计算只链接一份 `imu_attitude.c`，创建两个完全独立的状态实例：
@@ -149,6 +153,8 @@ USART3 使用 921600 baud，以 100 Hz输出 VOFA JustFloat 帧。每帧使用�
 - 指定姿态算法原有测试全部继续通过。
 
 软件验收依次为：主机测试通过、Keil 工程完整编译、工程文件包含全部新增源文件且无重复算法实现。
+
+还必须检查 `test/test.ioc` 可被 CubeMX 识别，且其中明确启用 SPI1、USART1、USART3、YIS106 RX DMA、相关 NVIC 和 GPIO 引脚。生成代码与 `.ioc` 的外设实例、引脚、DMA Stream/Channel、波特率和中断设置必须逐项一致。
 
 硬件验收依次为：
 
