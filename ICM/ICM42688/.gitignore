@@ -1,0 +1,11 @@
+# Keil build outputs and per-user state
+STM32G431KBU/MDK-ARM/icm_42688/
+STM32G431KBU/MDK-ARM/*.lst
+STM32G431KBU/MDK-ARM/*.uvguix.*
+
+# Local legacy copies and generated test artifacts
+STM32G431KBU/MDK-ARM/*.legacy
+tests/*.exe
+
+# Codex/runtime temporary backups
+runtime/
