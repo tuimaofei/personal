@@ -1,8 +1,15 @@
+import hashlib
 import unittest
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = PROJECT_ROOT.parents[2]
+APPROVED_ATTITUDE = REPO_ROOT / "YIS/YIS106+stm32f405_imu/MDK-ARM"
+
+
+def normalized_sha(path):
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def extract_braced_block_after(source, marker):
@@ -190,6 +197,16 @@ void Decoy_IRQHandler(void)
 
         with self.assertRaises(AssertionError):
             self.assert_usart3_gpio_contract(mutated)
+
+    def test_attitude_source_is_exact_approved_algorithm(self):
+        self.assertEqual(
+            normalized_sha(APPROVED_ATTITUDE / "imu_attitude.c"),
+            normalized_sha(PROJECT_ROOT / "Core/Src/imu_attitude.c"),
+        )
+        self.assertEqual(
+            normalized_sha(APPROVED_ATTITUDE / "imu_attitude.h"),
+            normalized_sha(PROJECT_ROOT / "Core/Inc/imu_attitude.h"),
+        )
 
 
 if __name__ == "__main__":

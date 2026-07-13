@@ -1,0 +1,59 @@
+param()
+
+$ErrorActionPreference = "Stop"
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$RepoRoot = (Resolve-Path (Join-Path $Root "..\..\..")).Path
+$Build = Join-Path $env:TEMP "f405-dual-imu-host-tests"
+New-Item -ItemType Directory -Force -Path $Build | Out-Null
+$Common = @("-std=c99", "-O2", "-Wall", "-Wextra", "-Werror")
+$Passed = 0
+
+function Build-And-Run {
+    param([string]$Name, [string[]]$Sources, [string[]]$Includes, [switch]$Math)
+    $Exe = Join-Path $Build ($Name + ".exe")
+    $Args = @($Common)
+    foreach ($Include in $Includes) { $Args += @("-I", $Include) }
+    $Args += $Sources
+    if ($Math) { $Args += "-lm" }
+    $Args += @("-o", $Exe)
+    & gcc @Args
+    if ($LASTEXITCODE -ne 0) { throw "compile failed: $Name" }
+    & $Exe
+    if ($LASTEXITCODE -ne 0) { throw "test failed: $Name" }
+    $script:Passed++
+    Write-Output "PASS $Name"
+}
+
+$Inc = Join-Path $Root "Core\Inc"
+$Src = Join-Path $Root "Core\Src"
+$HostTests = Join-Path $Root "tests\host"
+$FakeHal = Join-Path $HostTests "fake_hal"
+
+Build-And-Run "dual_attitude" @(
+    (Join-Path $HostTests "test_dual_attitude.c"),
+    (Join-Path $Src "imu_attitude.c")
+) @($Inc) -Math
+Build-And-Run "axis_map" @(
+    (Join-Path $HostTests "test_axis_map.c"),
+    (Join-Path $Src "axis_map.c")
+) @($Inc) -Math
+Build-And-Run "sample_scheduler" @(
+    (Join-Path $HostTests "test_sample_scheduler.c"),
+    (Join-Path $Src "sample_scheduler.c")
+) @($Inc)
+Build-And-Run "icm45686" @(
+    (Join-Path $HostTests "test_icm45686.c"),
+    (Join-Path $Src "icm45686.c")
+) @($FakeHal, $Inc) -Math
+
+$RegressionDir = Join-Path $RepoRoot "YIS\tests\imu_attitude"
+Get-ChildItem -LiteralPath $RegressionDir -Filter "test_*.c" |
+    Sort-Object Name |
+    ForEach-Object {
+        Build-And-Run $_.BaseName @(
+            $_.FullName,
+            (Join-Path $Src "imu_attitude.c")
+        ) @($Inc) -Math
+    }
+
+Write-Output "PASS total=$Passed"
