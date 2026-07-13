@@ -1,2 +1,5 @@
 .worktrees/
 runtime/file_operation_backups/
+__pycache__/
+test/captures/raw/
+test/MCU_F405_ICM.pdf
