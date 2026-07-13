@@ -23,6 +23,7 @@ typedef struct {
     uint32_t all_zero_count, all_ff_count, same_frame_count, retry_count;
     uint32_t hal_error_code;
     uint8_t whoami_before_reset, whoami_after_reset;
+    uint8_t accel_config_before;
     uint8_t failed_reg, expected_value, actual_value;
 } ICM45686_Diagnostics_t;
 

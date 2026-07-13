@@ -35,12 +35,12 @@ def base_row(time_s=0.0):
 
 
 class SchemaAndCaptureTests(unittest.TestCase):
-    def test_schema_has_exact_fixed_59_column_header(self):
-        self.assertEqual(59, schema.FLOAT_COUNT)
-        self.assertEqual(59, len(schema.CSV_HEADER))
+    def test_schema_has_exact_fixed_60_column_header(self):
+        self.assertEqual(60, schema.FLOAT_COUNT)
+        self.assertEqual(60, len(schema.CSV_HEADER))
         self.assertEqual(len(schema.CSV_HEADER), len(set(schema.CSV_HEADER)))
         self.assertEqual("mcu_time_s", schema.CSV_HEADER[0])
-        self.assertEqual("icm_hal_error_code", schema.CSV_HEADER[-1])
+        self.assertEqual("icm_accel_config_before", schema.CSV_HEADER[-1])
         self.assertEqual(b"\x00\x00\x80\x7f", schema.JUSTFLOAT_TAIL)
 
     def test_decoder_recovers_fragmented_frames_and_ignores_garbage(self):

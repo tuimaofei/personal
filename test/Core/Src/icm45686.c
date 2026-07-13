@@ -7,7 +7,6 @@
 #define REG_ACCEL_CONFIG0 0x1BU
 #define REG_GYRO_CONFIG0 0x1CU
 #define REG_WHO_AM_I 0x72U
-#define REG_IREG_ADDR_15_8 0x7CU
 #define REG_MISC2 0x7FU
 #define ICM45686_SPI_READ_BIT 0x80U
 #define SPI_TIMEOUT_MS 5U
@@ -84,7 +83,6 @@ void ICM45686_Bind(ICM45686_HandleTypeDef *h, SPI_HandleTypeDef *spi)
 
 HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
 {
-    static const uint8_t big_endian[3] = {0xA2U, 0x67U, 0x02U};
     uint8_t reset = 0x02U;
     if (h == 0 || h->spi == 0) {
         return HAL_ERROR;
@@ -92,6 +90,7 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
     h->diagnostics.init_attempt_count++;
     h->diagnostics.whoami_before_reset = 0U;
     h->diagnostics.whoami_after_reset = 0U;
+    h->diagnostics.accel_config_before = 0U;
     h->diagnostics.failed_reg = 0U;
     h->diagnostics.expected_value = 0U;
     h->diagnostics.actual_value = 0U;
@@ -119,12 +118,18 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
         h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
-    if (transfer_write(h, REG_IREG_ADDR_15_8, big_endian, sizeof(big_endian)) != HAL_OK) {
-        h->diagnostics.failed_reg = REG_IREG_ADDR_15_8;
+    if (transfer_read(h, REG_ACCEL_CONFIG0, &h->diagnostics.accel_config_before, 1U) != HAL_OK) {
+        h->diagnostics.failed_reg = REG_ACCEL_CONFIG0;
         h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
-    HAL_Delay(1U);
+    if (h->diagnostics.accel_config_before != 0x06U) {
+        h->diagnostics.failed_reg = REG_ACCEL_CONFIG0;
+        h->diagnostics.expected_value = 0x06U;
+        h->diagnostics.actual_value = h->diagnostics.accel_config_before;
+        h->diagnostics.init_failure_count++;
+        return HAL_ERROR;
+    }
     if (write_checked(h, REG_ACCEL_CONFIG0, 0x25U) != HAL_OK ||
         write_checked(h, REG_GYRO_CONFIG0, 0x15U) != HAL_OK ||
         write_checked(h, REG_PWR_MGMT0, 0x0FU) != HAL_OK) {
@@ -135,9 +140,9 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
     return HAL_OK;
 }
 
-static int16_t be16(const uint8_t *p)
+static int16_t le16(const uint8_t *p)
 {
-    return (int16_t)(((uint16_t)p[0] << 8) | p[1]);
+    return (int16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
 
 ICM45686_SampleResult_t ICM45686_ReadSample(ICM45686_HandleTypeDef *h,
@@ -177,10 +182,10 @@ ICM45686_SampleResult_t ICM45686_ReadSample(ICM45686_HandleTypeDef *h,
         return ICM45686_SAMPLE_ALL_FF;
     }
 
-    data->accel_raw_x = be16(&frame[0]); data->accel_raw_y = be16(&frame[2]);
-    data->accel_raw_z = be16(&frame[4]); data->gyro_raw_x = be16(&frame[6]);
-    data->gyro_raw_y = be16(&frame[8]); data->gyro_raw_z = be16(&frame[10]);
-    data->temp_raw = be16(&frame[12]);
+    data->accel_raw_x = le16(&frame[0]); data->accel_raw_y = le16(&frame[2]);
+    data->accel_raw_z = le16(&frame[4]); data->gyro_raw_x = le16(&frame[6]);
+    data->gyro_raw_y = le16(&frame[8]); data->gyro_raw_z = le16(&frame[10]);
+    data->temp_raw = le16(&frame[12]);
     data->accel_m_s2_x = ((float)data->accel_raw_x / 4096.0f) * 9.80665f;
     data->accel_m_s2_y = ((float)data->accel_raw_y / 4096.0f) * 9.80665f;
     data->accel_m_s2_z = ((float)data->accel_raw_z / 4096.0f) * 9.80665f;

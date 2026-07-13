@@ -56,13 +56,14 @@ int main(void)
     app.icm45686.diagnostics.expected_value = 0xE9U;
     app.icm45686.diagnostics.actual_value = 0x00U;
     app.icm45686.diagnostics.hal_error_code = 58U;
+    app.icm45686.diagnostics.accel_config_before = 6U;
     app.yis_diagnostics.crc_error_count = 20U;
     app.yis_diagnostics.length_error_count = 28U;
     app.yis_timestamp_fallback_count = 49U;
     app.yis_duplicate_count = 50U;
 
     count = DualImuTelemetry_Pack(&app, 1.0f, frame, DUAL_IMU_TELEMETRY_COUNT);
-    assert(count == 59U);
+    assert(count == 60U);
     assert(frame[TELEM_MCU_TIME_S] == 1.0f);
     assert(frame[TELEM_ICM_TIME_S] == 2.0f);
     assert(frame[TELEM_YIS_TIME_S] == 3.0f);
@@ -96,7 +97,8 @@ int main(void)
     assert(frame[TELEM_ICM_EXPECTED_VALUE] == 233.0f);
     assert(frame[TELEM_ICM_ACTUAL_VALUE] == 0.0f);
     assert(frame[TELEM_ICM_HAL_ERROR_CODE] == 58.0f);
+    assert(frame[TELEM_ICM_ACCEL_CONFIG_BEFORE] == 6.0f);
 
-    assert(DualImuTelemetry_Pack(&app, 0.0f, frame, 58U) == 0U);
+    assert(DualImuTelemetry_Pack(&app, 0.0f, frame, 59U) == 0U);
     return 0;
 }

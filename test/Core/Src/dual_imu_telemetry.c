@@ -55,6 +55,7 @@ size_t DualImuTelemetry_Pack(const DualImuApp_t *app, float mcu_time_s,
     f[56] = (float)icm->expected_value;
     f[57] = (float)icm->actual_value;
     f[58] = (float)icm->hal_error_code;
+    f[59] = (float)icm->accel_config_before;
     return DUAL_IMU_TELEMETRY_COUNT;
 }
 

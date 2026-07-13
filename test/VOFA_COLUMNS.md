@@ -1,6 +1,6 @@
 # Dual-IMU VOFA JustFloat columns
 
-USART3 uses 921600 baud and emits 59 little-endian floats followed by `00 00 80 7F` at 100 Hz.
+USART3 uses 921600 baud and emits 60 little-endian floats followed by `00 00 80 7F` at 100 Hz.
 
 | Index | Name/unit |
 |---:|---|
@@ -24,6 +24,7 @@ USART3 uses 921600 baud and emits 59 little-endian floats followed by `00 00 80 
 |51-52|ICM initialization attempt/failure counts|
 |53-54|ICM WHO_AM_I before/after reset (`0xE9` expected)|
 |55-58|ICM failed register, expected value, actual value, HAL SPI error code|
+|59|ICM `ACCEL_CONFIG0` value immediately after reset (`0x06` expected)|
 
 ## Labeled capture
 

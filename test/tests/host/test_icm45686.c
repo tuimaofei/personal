@@ -10,9 +10,11 @@ static uint8_t registers[128];
 static uint8_t last_addr;
 static uint8_t expect_addr;
 static uint8_t mismatch_reg;
+static uint8_t mismatch_armed;
 static HAL_StatusTypeDef fail_next;
 static unsigned cs_low;
 static unsigned cs_high;
+static unsigned ireg_write_count;
 
 HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *s, uint8_t *p, uint16_t n, uint32_t t)
 {
@@ -23,6 +25,13 @@ HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *s, uint8_t *p, uint16_t n,
         expect_addr = 0U;
     } else if ((last_addr & 0x80U) == 0U && n != 0U) {
         registers[last_addr & 0x7FU] = p[n - 1U];
+        if ((last_addr & 0x7FU) == mismatch_reg) mismatch_armed = 1U;
+        if ((last_addr & 0x7FU) == 0x7CU) ireg_write_count++;
+        if ((last_addr & 0x7FU) == 0x7FU && (p[n - 1U] & 0x02U) != 0U) {
+            registers[0x1BU] = 0x06U;
+            registers[0x1CU] = 0x06U;
+            registers[0x10U] = 0x00U;
+        }
     }
     return HAL_OK;
 }
@@ -36,7 +45,7 @@ HAL_StatusTypeDef HAL_SPI_Receive(SPI_HandleTypeDef *s, uint8_t *p, uint16_t n, 
         memcpy(p, frame, n);
     } else {
         p[0] = registers[last_addr & 0x7FU];
-        if ((last_addr & 0x7FU) == mismatch_reg) p[0] ^= 0x01U;
+        if ((last_addr & 0x7FU) == mismatch_reg && mismatch_armed) p[0] ^= 0x01U;
     }
     return HAL_OK;
 }
@@ -66,6 +75,8 @@ int main(void)
     assert(h.diagnostics.init_failure_count == 0U);
     assert(h.diagnostics.whoami_before_reset == ICM45686_WHO_AM_I_VALUE);
     assert(h.diagnostics.whoami_after_reset == ICM45686_WHO_AM_I_VALUE);
+    assert(h.diagnostics.accel_config_before == 0x06U);
+    assert(ireg_write_count == 0U);
     assert(registers[0x1BU] == 0x25U);
     assert(registers[0x1CU] == 0x15U);
     assert(registers[0x10U] == 0x0FU);
@@ -84,6 +95,7 @@ int main(void)
     assert(h.diagnostics.retry_count >= 1U);
     assert(h.diagnostics.failed_reg == 0x1BU);
     mismatch_reg = 0U;
+    mismatch_armed = 0U;
 
     fail_next = HAL_TIMEOUT;
     assert(ICM45686_ReadSample(&h, &data, 1U) == ICM45686_SAMPLE_SPI_ERROR);
@@ -97,7 +109,7 @@ int main(void)
     memset(frame, 0xFF, sizeof(frame));
     assert(ICM45686_ReadSample(&h, &data, 15000U) == ICM45686_SAMPLE_ALL_FF);
     memset(frame, 0, sizeof(frame));
-    frame[4] = 0x10U;
+    frame[5] = 0x10U; /* Default sensor register order is little endian. */
     assert(ICM45686_ReadSample(&h, &data, 20000U) == ICM45686_SAMPLE_OK);
     assert(fabsf(data.accel_m_s2_z - 9.80665f) < 1.0e-5f);
     assert(ICM45686_ReadSample(&h, &data, 25000U) == ICM45686_SAMPLE_SAME_FRAME);
