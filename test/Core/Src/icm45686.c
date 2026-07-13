@@ -7,7 +7,6 @@
 #define REG_ACCEL_CONFIG0 0x1BU
 #define REG_GYRO_CONFIG0 0x1CU
 #define REG_WHO_AM_I 0x72U
-#define REG_MISC2 0x7FU
 #define ICM45686_SPI_READ_BIT 0x80U
 #define SPI_TIMEOUT_MS 5U
 
@@ -83,38 +82,31 @@ void ICM45686_Bind(ICM45686_HandleTypeDef *h, SPI_HandleTypeDef *spi)
 
 HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
 {
-    uint8_t reset = 0x02U;
     if (h == 0 || h->spi == 0) {
         return HAL_ERROR;
     }
     h->diagnostics.init_attempt_count++;
-    h->diagnostics.whoami_before_reset = 0U;
-    h->diagnostics.whoami_after_reset = 0U;
+    h->diagnostics.whoami_first = 0U;
+    h->diagnostics.whoami_confirm = 0U;
     h->diagnostics.accel_config_before = 0U;
     h->diagnostics.failed_reg = 0U;
     h->diagnostics.expected_value = 0U;
     h->diagnostics.actual_value = 0U;
     h->diagnostics.hal_error_code = 0U;
-    if (transfer_read(h, REG_WHO_AM_I, &h->diagnostics.whoami_before_reset, 1U) != HAL_OK ||
-        h->diagnostics.whoami_before_reset != ICM45686_WHO_AM_I_VALUE) {
+    if (transfer_read(h, REG_WHO_AM_I, &h->diagnostics.whoami_first, 1U) != HAL_OK ||
+        h->diagnostics.whoami_first != ICM45686_WHO_AM_I_VALUE) {
         h->diagnostics.failed_reg = REG_WHO_AM_I;
         h->diagnostics.expected_value = ICM45686_WHO_AM_I_VALUE;
-        h->diagnostics.actual_value = h->diagnostics.whoami_before_reset;
+        h->diagnostics.actual_value = h->diagnostics.whoami_first;
         h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
-    if (transfer_write(h, REG_MISC2, &reset, 1U) != HAL_OK) {
-        h->diagnostics.failed_reg = REG_MISC2;
-        h->diagnostics.init_failure_count++;
-        return HAL_ERROR;
-    }
-    HAL_Delay(20U);
-    cs(GPIO_PIN_SET);
-    if (transfer_read(h, REG_WHO_AM_I, &h->diagnostics.whoami_after_reset, 1U) != HAL_OK ||
-        h->diagnostics.whoami_after_reset != ICM45686_WHO_AM_I_VALUE) {
+    HAL_Delay(1U);
+    if (transfer_read(h, REG_WHO_AM_I, &h->diagnostics.whoami_confirm, 1U) != HAL_OK ||
+        h->diagnostics.whoami_confirm != ICM45686_WHO_AM_I_VALUE) {
         h->diagnostics.failed_reg = REG_WHO_AM_I;
         h->diagnostics.expected_value = ICM45686_WHO_AM_I_VALUE;
-        h->diagnostics.actual_value = h->diagnostics.whoami_after_reset;
+        h->diagnostics.actual_value = h->diagnostics.whoami_confirm;
         h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
@@ -123,7 +115,8 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
         h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
-    if (h->diagnostics.accel_config_before != 0x06U) {
+    if (h->diagnostics.accel_config_before != 0x06U &&
+        h->diagnostics.accel_config_before != 0x25U) {
         h->diagnostics.failed_reg = REG_ACCEL_CONFIG0;
         h->diagnostics.expected_value = 0x06U;
         h->diagnostics.actual_value = h->diagnostics.accel_config_before;

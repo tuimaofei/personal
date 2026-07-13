@@ -15,6 +15,7 @@ static HAL_StatusTypeDef fail_next;
 static unsigned cs_low;
 static unsigned cs_high;
 static unsigned ireg_write_count;
+static unsigned soft_reset_count;
 
 HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *s, uint8_t *p, uint16_t n, uint32_t t)
 {
@@ -28,6 +29,7 @@ HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *s, uint8_t *p, uint16_t n,
         if ((last_addr & 0x7FU) == mismatch_reg) mismatch_armed = 1U;
         if ((last_addr & 0x7FU) == 0x7CU) ireg_write_count++;
         if ((last_addr & 0x7FU) == 0x7FU && (p[n - 1U] & 0x02U) != 0U) {
+            soft_reset_count++;
             registers[0x1BU] = 0x06U;
             registers[0x1CU] = 0x06U;
             registers[0x10U] = 0x00U;
@@ -70,13 +72,17 @@ int main(void)
     ICM45686_Bind(&h, &spi);
 
     registers[0x72U] = ICM45686_WHO_AM_I_VALUE;
+    registers[0x1BU] = 0x06U;
+    registers[0x1CU] = 0x06U;
+    registers[0x10U] = 0x00U;
     assert(ICM45686_Init(&h) == HAL_OK);
     assert(h.diagnostics.init_attempt_count == 1U);
     assert(h.diagnostics.init_failure_count == 0U);
-    assert(h.diagnostics.whoami_before_reset == ICM45686_WHO_AM_I_VALUE);
-    assert(h.diagnostics.whoami_after_reset == ICM45686_WHO_AM_I_VALUE);
+    assert(h.diagnostics.whoami_first == ICM45686_WHO_AM_I_VALUE);
+    assert(h.diagnostics.whoami_confirm == ICM45686_WHO_AM_I_VALUE);
     assert(h.diagnostics.accel_config_before == 0x06U);
     assert(ireg_write_count == 0U);
+    assert(soft_reset_count == 0U);
     assert(registers[0x1BU] == 0x25U);
     assert(registers[0x1CU] == 0x15U);
     assert(registers[0x10U] == 0x0FU);

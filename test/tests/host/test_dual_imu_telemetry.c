@@ -50,8 +50,8 @@ int main(void)
     app.icm45686.diagnostics.retry_count = 47U;
     app.icm45686.diagnostics.init_attempt_count = 51U;
     app.icm45686.diagnostics.init_failure_count = 52U;
-    app.icm45686.diagnostics.whoami_before_reset = 0xE9U;
-    app.icm45686.diagnostics.whoami_after_reset = 0xE9U;
+    app.icm45686.diagnostics.whoami_first = 0xE9U;
+    app.icm45686.diagnostics.whoami_confirm = 0xE9U;
     app.icm45686.diagnostics.failed_reg = 0x72U;
     app.icm45686.diagnostics.expected_value = 0xE9U;
     app.icm45686.diagnostics.actual_value = 0x00U;
@@ -91,8 +91,8 @@ int main(void)
     assert(frame[TELEM_YIS_DUPLICATE_COUNT] == 50.0f);
     assert(frame[TELEM_ICM_INIT_ATTEMPT_COUNT] == 51.0f);
     assert(frame[TELEM_ICM_INIT_FAILURE_COUNT] == 52.0f);
-    assert(frame[TELEM_ICM_WHOAMI_BEFORE] == 233.0f);
-    assert(frame[TELEM_ICM_WHOAMI_AFTER] == 233.0f);
+    assert(frame[TELEM_ICM_WHOAMI_FIRST] == 233.0f);
+    assert(frame[TELEM_ICM_WHOAMI_CONFIRM] == 233.0f);
     assert(frame[TELEM_ICM_FAILED_REG] == 114.0f);
     assert(frame[TELEM_ICM_EXPECTED_VALUE] == 233.0f);
     assert(frame[TELEM_ICM_ACTUAL_VALUE] == 0.0f);

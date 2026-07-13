@@ -49,8 +49,8 @@ size_t DualImuTelemetry_Pack(const DualImuApp_t *app, float mcu_time_s,
     f[50] = (float)app->yis_duplicate_count;
     f[51] = (float)icm->init_attempt_count;
     f[52] = (float)icm->init_failure_count;
-    f[53] = (float)icm->whoami_before_reset;
-    f[54] = (float)icm->whoami_after_reset;
+    f[53] = (float)icm->whoami_first;
+    f[54] = (float)icm->whoami_confirm;
     f[55] = (float)icm->failed_reg;
     f[56] = (float)icm->expected_value;
     f[57] = (float)icm->actual_value;

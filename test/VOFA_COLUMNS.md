@@ -22,9 +22,9 @@ USART3 uses 921600 baud and emits 60 little-endian floats followed by `00 00 80 
 |42-47|ICM not-ready, SPI-error, all-zero, all-FF, same-frame, retry counts|
 |48-50|YIS invalid aggregate, timestamp-fallback, duplicate counts|
 |51-52|ICM initialization attempt/failure counts|
-|53-54|ICM WHO_AM_I before/after reset (`0xE9` expected)|
+|53-54|ICM first/confirmation WHO_AM_I reads (`0xE9` expected)|
 |55-58|ICM failed register, expected value, actual value, HAL SPI error code|
-|59|ICM `ACCEL_CONFIG0` value immediately after reset (`0x06` expected)|
+|59|ICM `ACCEL_CONFIG0` value before configuration (`0x06` cold-start or `0x25` already configured)|
 
 ## Labeled capture
 
