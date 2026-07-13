@@ -8,6 +8,8 @@
 #define DUAL_IMU_ALIGNMENT_DURATION_US   1000000U
 #define DUAL_IMU_YIS_MIN_DT_US               1000U
 #define DUAL_IMU_YIS_MAX_DT_US              20000U
+#define DUAL_IMU_ALIGNMENT_MAX_SKEW_US      20000U
+#define DUAL_IMU_ICM_NOT_READY_TIMEOUT_US   50000U
 #define DUAL_IMU_MAX_ICM_ERRORS                  5U
 #define DUAL_IMU_STATIC_GYRO_DPS               2.0f
 #define DUAL_IMU_ACCEL_NORM_MIN                7.8f
@@ -40,6 +42,12 @@ static void dual_imu_try_finish_alignment(DualImuApp_t *app, uint32_t now_us)
     float yis_count;
 
     if (app->initialized || !app->icm_static || !app->yis_static) {
+        return;
+    }
+
+    if ((uint32_t)(now_us - app->last_icm_receive_us) > DUAL_IMU_ALIGNMENT_MAX_SKEW_US ||
+        (uint32_t)(now_us - app->last_yis_receive_us) > DUAL_IMU_ALIGNMENT_MAX_SKEW_US) {
+        dual_imu_reset_alignment(app);
         return;
     }
 
@@ -87,8 +95,10 @@ static void dual_imu_alignment_sample(DualImuApp_t *app, uint8_t source,
 
     if (source == DUAL_IMU_SOURCE_ICM) {
         app->icm_static = 1U;
+        app->last_icm_receive_us = now_us;
     } else {
         app->yis_static = 1U;
+        app->last_yis_receive_us = now_us;
     }
     app->alignment_acc_sum[source][0] += acc[0];
     app->alignment_acc_sum[source][1] += acc[1];
@@ -127,6 +137,8 @@ void DualImuApp_OnIcmSample(DualImuApp_t *app,
 
     app->icm_data = *sample;
     app->icm_sample_timestamp_us = now_us;
+    app->last_icm_receive_us = now_us;
+    app->icm_last_valid_us = now_us;
     app->icm_sample_count++;
     acc_native[0] = sample->accel_m_s2_x;
     acc_native[1] = sample->accel_m_s2_y;
@@ -153,37 +165,63 @@ void DualImuApp_OnYisSample(DualImuApp_t *app,
     float gyro_native[3];
     float acc[3];
     float gyro[3];
-    uint32_t timestamp_us = receive_time_us;
+    uint32_t host_time_us;
+    uint32_t source_timestamp = 0U;
+    uint32_t source_delta = 0U;
+    uint32_t timestamp_us;
+    uint8_t source_valid = 0U;
 
     if (app == 0 || sample == 0 || !sample->accel_valid || !sample->angle_valid) {
         return;
     }
 
+    host_time_us = (sample->host_receive_timestamp_us != 0U) ?
+                   sample->host_receive_timestamp_us : receive_time_us;
     if (sample->sample_timestamp_valid) {
+        source_timestamp = sample->sample_timestamp;
+        source_valid = 1U;
+    } else if (sample->data_ready_timestamp_valid) {
+        source_timestamp = sample->data_ready_timestamp;
+        source_valid = 1U;
+    }
+
+    if (source_valid) {
         if (app->yis_sensor_timestamp_valid &&
-            sample->sample_timestamp == app->last_yis_sensor_timestamp) {
+            source_timestamp == app->last_yis_sensor_timestamp) {
             app->yis_duplicate_count++;
             return;
         }
-        if (!app->yis_sensor_timestamp_valid ||
+        if (app->yis_sensor_timestamp_valid &&
             SampleTimestamp_IsPlausible(app->last_yis_sensor_timestamp,
-                                        sample->sample_timestamp,
+                                        source_timestamp,
                                         DUAL_IMU_YIS_MIN_DT_US,
                                         DUAL_IMU_YIS_MAX_DT_US)) {
-            timestamp_us = sample->sample_timestamp;
+            source_delta = (uint32_t)(source_timestamp - app->last_yis_sensor_timestamp);
         } else {
             app->yis_timestamp_fallback_count++;
         }
-        app->last_yis_sensor_timestamp = sample->sample_timestamp;
+        app->last_yis_sensor_timestamp = source_timestamp;
         app->yis_sensor_timestamp_valid = 1U;
-    } else if (sample->data_ready_timestamp_valid) {
-        timestamp_us = sample->data_ready_timestamp;
     } else {
         app->yis_timestamp_fallback_count++;
     }
 
+    if (!app->yis_filter_timestamp_valid) {
+        timestamp_us = host_time_us;
+        app->yis_filter_timestamp_valid = 1U;
+    } else if (source_delta != 0U) {
+        timestamp_us = app->yis_filter_timestamp_us + source_delta;
+    } else if ((uint32_t)(host_time_us - app->yis_filter_timestamp_us) >= DUAL_IMU_YIS_MIN_DT_US &&
+               (uint32_t)(host_time_us - app->yis_filter_timestamp_us) <= DUAL_IMU_YIS_MAX_DT_US) {
+        timestamp_us = host_time_us;
+    } else {
+        timestamp_us = app->yis_filter_timestamp_us + DUAL_IMU_ICM_PERIOD_US;
+    }
+    app->yis_filter_timestamp_us = timestamp_us;
+
     app->yis_data = *sample;
     app->yis_sample_timestamp_us = timestamp_us;
+    app->last_yis_receive_us = host_time_us;
     app->yis_sample_count++;
     acc_native[0] = sample->accel_x;
     acc_native[1] = sample->accel_y;
@@ -195,7 +233,7 @@ void DualImuApp_OnYisSample(DualImuApp_t *app,
     AxisMap_Apply(&AXIS_MAP_YIS106, gyro_native, gyro);
 
     if (!app->initialized) {
-        dual_imu_alignment_sample(app, DUAL_IMU_SOURCE_YIS, acc, gyro, receive_time_us);
+        dual_imu_alignment_sample(app, DUAL_IMU_SOURCE_YIS, acc, gyro, host_time_us);
     } else {
         (void)IMU_Attitude_Update(&app->yis_attitude,
                                   acc[0], acc[1], acc[2],
@@ -204,13 +242,15 @@ void DualImuApp_OnYisSample(DualImuApp_t *app,
 }
 
 void DualImuApp_OnYisRxEvent(DualImuApp_t *app,
-                             UART_HandleTypeDef *uart, uint16_t size)
+                             UART_HandleTypeDef *uart, uint16_t size,
+                             uint32_t receive_time_us)
 {
     if (app == 0 || size == 0U || !YIS106_IsRxUart(&app->yis106, uart)) {
         return;
     }
     (void)YIS106_RxEventCallback(&app->yis106,
-                                 YIS106_GetRxBuffer(&app->yis106), size);
+                                 YIS106_GetRxBuffer(&app->yis106), size,
+                                 receive_time_us);
 }
 
 void DualImuApp_Task(DualImuApp_t *app, uint32_t now_us)
@@ -223,7 +263,7 @@ void DualImuApp_Task(DualImuApp_t *app, uint32_t now_us)
 
     YIS106_Task(&app->yis106);
     while (YIS106_GetData(&app->yis106, &yis_sample)) {
-        DualImuApp_OnYisSample(app, &yis_sample, now_us);
+        DualImuApp_OnYisSample(app, &yis_sample, yis_sample.host_receive_timestamp_us);
     }
     (void)YIS106_GetDiagnostics(&app->yis106, &app->yis_diagnostics);
 
@@ -231,6 +271,7 @@ void DualImuApp_Task(DualImuApp_t *app, uint32_t now_us)
         if (ICM45686_Init(&app->icm45686) == HAL_OK) {
             app->icm_online = 1U;
             app->icm_consecutive_errors = 0U;
+            app->icm_last_valid_us = now_us;
         } else {
             app->next_icm_retry_us = now_us + DUAL_IMU_ICM_RETRY_US;
         }
@@ -243,7 +284,12 @@ void DualImuApp_Task(DualImuApp_t *app, uint32_t now_us)
         if (result == ICM45686_SAMPLE_OK || result == ICM45686_SAMPLE_SAME_FRAME) {
             app->icm_consecutive_errors = 0U;
             DualImuApp_OnIcmSample(app, &app->icm_data, now_us);
-        } else if (result != ICM45686_SAMPLE_NOT_READY) {
+        } else if (result == ICM45686_SAMPLE_NOT_READY) {
+            if ((uint32_t)(now_us - app->icm_last_valid_us) >= DUAL_IMU_ICM_NOT_READY_TIMEOUT_US) {
+                app->icm_online = 0U;
+                app->next_icm_retry_us = now_us + DUAL_IMU_ICM_RETRY_US;
+            }
+        } else {
             app->icm_consecutive_errors++;
             if (app->icm_consecutive_errors >= DUAL_IMU_MAX_ICM_ERRORS) {
                 app->icm_online = 0U;

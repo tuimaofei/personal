@@ -224,7 +224,10 @@ void Decoy_IRQHandler(void)
             "void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)",
         )
         self.assertIn("HAL_UART_RXEVENT_HT", body)
-        self.assertIn("DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size);", body)
+        self.assertIn(
+            "DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size, TimeUs_Get());",
+            body,
+        )
 
     def test_keil_project_has_each_application_source_exactly_once(self):
         names = (

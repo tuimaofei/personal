@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
@@ -139,6 +141,31 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(2, report["row_count"])
             self.assertEqual(3, len(report["comparisons"]))
             self.assertFalse(report["absolute_yaw_claimed"])
+
+    def test_startup_zero_quaternions_are_excluded_instead_of_crashing(self):
+        startup = [0.0] * schema.FLOAT_COUNT
+        startup[0:3] = [0.0, 0.0, 0.0]
+        ready = base_row(0.01)
+        ready[39] = 2.0
+        report = analyze.build_report([startup, ready])
+        self.assertEqual(2, report["row_count"])
+        self.assertEqual(1, report["attitude_valid_row_count"])
+        self.assertTrue(
+            report["comparisons"]["icm_algorithm_vs_yis_reference"]["available"]
+        )
+
+    def test_installation_pairing_interpolates_yis_by_sensor_timestamp(self):
+        rows = []
+        for index, t in enumerate([0.00, 0.01, 0.02, 0.03]):
+            row = base_row(t)
+            row[1] = t
+            row[2] = t + 0.005
+            row[6:9] = [20.0 + 100.0 * t, 15.0, 12.0]
+            row[12:15] = [20.0 + 100.0 * (t + 0.005), 15.0, 12.0]
+            rows.append(row)
+        icm, yis = analyze._time_aligned_gyro_pairs(np.asarray(rows, dtype=float))
+        self.assertGreaterEqual(len(icm), 2)
+        np.testing.assert_allclose(icm, yis, atol=1e-10)
 
     def test_rejects_wrong_header_instead_of_silently_cleaning(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -20,7 +20,13 @@ class Yis106ContractTest(unittest.TestCase):
         self.assertNotIn("while (", begin)
         self.assertNotIn("YIS106_TryInit(internal)", begin)
         callback = self.source[self.source.index("YIS106_StatusTypeDef YIS106_RxEventCallback") :]
+        callback = callback[: callback.index("bool YIS106_GetData")]
         self.assertIn("YIS106_StartReceive(hdev)", callback)
+        self.assertNotIn("YIS106_AppendAndParse", callback)
+        task = self.source[self.source.index("void YIS106_Task") :]
+        task = task[: task.index("bool YIS106_IsReady")]
+        self.assertIn("YIS106_ProcessPending", task)
+        self.assertNotIn("YIS106_WaitForValidFrame", self.source)
 
     def test_sample_contract_preserves_raw_inputs_and_reference(self):
         for field in (
@@ -28,6 +34,7 @@ class Yis106ContractTest(unittest.TestCase):
             "float angle_x;", "float angle_y;", "float angle_z;",
             "float q0;", "float q1;", "float q2;", "float q3;",
             "uint32_t sample_timestamp;", "bool sample_timestamp_valid;",
+            "uint32_t host_receive_timestamp_us;",
         ):
             self.assertIn(field, self.header)
         self.assertIn("YIS106_SCALE_1E6", self.source)
@@ -49,6 +56,12 @@ class Yis106ContractTest(unittest.TestCase):
         )
         self.assertIn("YIS106_IsRxUart", self.header)
         self.assertIn("YIS106_GetRxBuffer", self.header)
+
+    def test_queue_requires_complete_same_frame_sample(self):
+        parse = self.source[self.source.index("static YIS106_StatusTypeDef YIS106_ParsePayload") :]
+        self.assertIn("memset(data, 0, sizeof(*data));", parse)
+        self.assertIn("quat_updated", parse)
+        self.assertRegex(parse, r"accel_updated\s*&&\s*angle_updated\s*&&\s*quat_updated")
 
 
 if __name__ == "__main__":

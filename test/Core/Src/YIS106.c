@@ -12,7 +12,8 @@
 #define YIS106_CRC_START_POS 2
 #define YIS106_PARSE_BUF_SIZE YIS106_FRAME_MAX_LEN
 #define YIS106_STREAM_BUF_SIZE (YIS106_FRAME_MAX_LEN * 2U)
-#define YIS106_DATA_QUEUE_SIZE 8U
+#define YIS106_DATA_QUEUE_SIZE 32U
+#define YIS106_RX_CHUNK_QUEUE_SIZE 4U
 
 #define YIS106_IMU_TEMP_ID 0x01
 #define YIS106_ACCEL_ID 0x10
@@ -71,6 +72,12 @@ struct YIS106_Internal {
     uint8_t rx_parse_buf[YIS106_PARSE_BUF_SIZE];
     uint8_t rx_stream_buf[YIS106_STREAM_BUF_SIZE];
     uint16_t rx_stream_len;
+    uint8_t rx_chunk_queue[YIS106_RX_CHUNK_QUEUE_SIZE][YIS106_RX_DMA_BUF_SIZE];
+    uint16_t rx_chunk_len[YIS106_RX_CHUNK_QUEUE_SIZE];
+    uint32_t rx_chunk_time_us[YIS106_RX_CHUNK_QUEUE_SIZE];
+    uint8_t rx_chunk_head;
+    uint8_t rx_chunk_count;
+    uint32_t current_receive_time_us;
     YIS106_Data_t data;
     YIS106_Data_t data_queue[YIS106_DATA_QUEUE_SIZE];
     uint8_t data_queue_head;
@@ -83,6 +90,9 @@ struct YIS106_Internal {
     uint32_t current_baud;
     YIS106_Diagnostics_t diagnostics;
 };
+
+typedef char YIS106_PrivateStorageTooSmall[
+    (sizeof(struct YIS106_Internal) <= sizeof(YIS106_HandleTypeDef)) ? 1 : -1];
 
 static const uint32_t yis106_baud_candidates[YIS106_BAUD_CANDIDATE_COUNT] = {
     YIS106_UART_DEFAULT_BAUD,
@@ -107,8 +117,8 @@ static void YIS106_ResetProtocolState(struct YIS106_Internal *internal, UART_Han
 static bool YIS106_TryInit(struct YIS106_Internal *internal);
 static bool YIS106_TryInitAtBaud(struct YIS106_Internal *internal, uint32_t baud);
 static bool YIS106_SyncBaudToTarget(struct YIS106_Internal *internal, uint32_t current_baud);
-static bool YIS106_WaitForValidFrame(YIS106_HandleTypeDef *hdev, uint32_t timeout_ms);
 static HAL_StatusTypeDef YIS106_SetUartBaud(struct YIS106_Internal *internal, uint32_t baud);
+static void YIS106_ProcessPending(struct YIS106_Internal *internal);
 static void YIS106_ClearDataQueue(struct YIS106_Internal *internal);
 static void YIS106_PushDataSample(struct YIS106_Internal *internal);
 static bool YIS106_PopDataSample(struct YIS106_Internal *internal, YIS106_Data_t *output);
@@ -155,6 +165,7 @@ void YIS106_Task(YIS106_HandleTypeDef *hdev)
     }
 
     internal = GET_INTERNAL(hdev);
+    YIS106_ProcessPending(internal);
     if (internal->init_state == YIS106_INIT_STATE_READY) {
         return;
     }
@@ -202,6 +213,8 @@ static void YIS106_ResetProtocolState(struct YIS106_Internal *internal, UART_Han
     memset(internal->rx_stream_buf, 0, sizeof(internal->rx_stream_buf));
     memset(&internal->data, 0, sizeof(internal->data));
     internal->rx_stream_len = 0U;
+    internal->rx_chunk_head = 0U;
+    internal->rx_chunk_count = 0U;
     YIS106_ClearDataQueue(internal);
     internal->valid_frame_received = false;
 }
@@ -226,6 +239,7 @@ static void YIS106_PushDataSample(struct YIS106_Internal *internal)
         return;
     }
 
+    internal->data.host_receive_timestamp_us = internal->current_receive_time_us;
     __disable_irq();
     if (internal->data_queue_count >= YIS106_DATA_QUEUE_SIZE) {
         internal->diagnostics.queue_overflow_count++;
@@ -298,18 +312,6 @@ static bool YIS106_TryInitAtBaud(struct YIS106_Internal *internal, uint32_t baud
 
     YIS106_ResetProtocolState(internal, internal->huart);
 
-    status = YIS106_StartReceive(hdev);
-    if (status != YIS106_OK) {
-        YIS106_SetInitStatus(internal, status);
-        return false;
-    }
-
-    if (!YIS106_WaitForValidFrame(hdev, YIS106_UART_DETECT_TIMEOUT_MS)) {
-        (void)HAL_UART_AbortReceive(internal->huart);
-        YIS106_SetInitStatus(internal, YIS106_ERROR_TIMEOUT);
-        return false;
-    }
-
     if (!YIS106_SyncBaudToTarget(internal, baud)) {
         return false;
     }
@@ -326,12 +328,6 @@ static bool YIS106_TryInitAtBaud(struct YIS106_Internal *internal, uint32_t baud
     status = YIS106_StartReceive(hdev);
     if (status != YIS106_OK) {
         YIS106_SetInitStatus(internal, status);
-        return false;
-    }
-
-    if (!YIS106_WaitForValidFrame(hdev, YIS106_UART_DETECT_TIMEOUT_MS)) {
-        (void)HAL_UART_AbortReceive(internal->huart);
-        YIS106_SetInitStatus(internal, YIS106_ERROR_TIMEOUT);
         return false;
     }
 
@@ -381,32 +377,11 @@ static bool YIS106_SyncBaudToTarget(struct YIS106_Internal *internal, uint32_t c
         return false;
     }
 
-    if (!YIS106_WaitForValidFrame(hdev, YIS106_UART_DETECT_TIMEOUT_MS)) {
-        (void)HAL_UART_AbortReceive(internal->huart);
-        YIS106_SetInitStatus(internal, YIS106_ERROR_TIMEOUT);
-        return false;
-    }
-
 #else
     (void)current_baud;
 #endif
 
     return true;
-}
-
-static bool YIS106_WaitForValidFrame(YIS106_HandleTypeDef *hdev, uint32_t timeout_ms)
-{
-    uint32_t start_tick = HAL_GetTick();
-
-    do {
-        if (YIS106_TakeValidFrame(hdev)) {
-            return true;
-        }
-
-        HAL_Delay(1U);
-    } while ((HAL_GetTick() - start_tick) < timeout_ms);
-
-    return false;
 }
 
 static HAL_StatusTypeDef YIS106_SetUartBaud(struct YIS106_Internal *internal, uint32_t baud)
@@ -608,21 +583,51 @@ YIS106_StatusTypeDef YIS106_StartReceive(YIS106_HandleTypeDef *hdev)
     return YIS106_OK;
 }
 
-YIS106_StatusTypeDef YIS106_RxEventCallback(YIS106_HandleTypeDef *hdev, const uint8_t *data, uint16_t len)
+static void YIS106_ProcessPending(struct YIS106_Internal *internal)
+{
+    uint8_t chunk[YIS106_RX_DMA_BUF_SIZE];
+    uint16_t len;
+
+    while (internal->rx_chunk_count > 0U) {
+        __disable_irq();
+        len = internal->rx_chunk_len[internal->rx_chunk_head];
+        internal->current_receive_time_us = internal->rx_chunk_time_us[internal->rx_chunk_head];
+        memcpy(chunk, internal->rx_chunk_queue[internal->rx_chunk_head], len);
+        internal->rx_chunk_head = (uint8_t)((internal->rx_chunk_head + 1U) % YIS106_RX_CHUNK_QUEUE_SIZE);
+        internal->rx_chunk_count--;
+        __enable_irq();
+        (void)YIS106_AppendAndParse(internal, chunk, len);
+    }
+}
+
+YIS106_StatusTypeDef YIS106_RxEventCallback(YIS106_HandleTypeDef *hdev, const uint8_t *data,
+                                            uint16_t len, uint32_t receive_time_us)
 {
     struct YIS106_Internal *internal;
+    uint8_t tail;
+    YIS106_StatusTypeDef result = YIS106_OK;
 
-    if (hdev == 0 || data == 0 || len == 0) {
+    if (hdev == 0 || data == 0 || len == 0U || len > YIS106_RX_DMA_BUF_SIZE) {
         return YIS106_ERROR_PARAM;
     }
 
     internal = GET_INTERNAL(hdev);
-    {
-        YIS106_StatusTypeDef parse_status = YIS106_AppendAndParse(internal, data, len);
-        YIS106_StatusTypeDef restart_status = YIS106_StartReceive(hdev);
-
-        return (restart_status == YIS106_OK) ? parse_status : restart_status;
+    if (internal->rx_chunk_count >= YIS106_RX_CHUNK_QUEUE_SIZE) {
+        internal->diagnostics.queue_overflow_count++;
+        result = YIS106_ERROR_HAL;
+    } else {
+        tail = (uint8_t)((internal->rx_chunk_head + internal->rx_chunk_count) %
+                         YIS106_RX_CHUNK_QUEUE_SIZE);
+        memcpy(internal->rx_chunk_queue[tail], data, len);
+        internal->rx_chunk_len[tail] = len;
+        internal->rx_chunk_time_us[tail] = receive_time_us;
+        internal->rx_chunk_count++;
     }
+
+    if (YIS106_StartReceive(hdev) != YIS106_OK) {
+        result = YIS106_ERROR_HAL;
+    }
+    return result;
 }
 
 bool YIS106_GetData(YIS106_HandleTypeDef *hdev, YIS106_Data_t *output)
@@ -907,12 +912,11 @@ static YIS106_StatusTypeDef YIS106_ParsePayload(struct YIS106_Internal *internal
     bool updated = false;
     bool accel_updated = false;
     bool angle_updated = false;
+    bool quat_updated = false;
     bool mag_updated = false;
     bool mag_raw_updated = false;
 
-    data->timestamp_valid = false;
-    data->sample_timestamp_valid = false;
-    data->data_ready_timestamp_valid = false;
+    memset(data, 0, sizeof(*data));
 
     while (pos < payload_len) {
         uint8_t data_id;
@@ -1000,6 +1004,7 @@ static YIS106_StatusTypeDef YIS106_ParsePayload(struct YIS106_Internal *internal
                 data->q2 = (float)YIS106_GetSignedInt(data_ptr + 8U) * YIS106_SCALE_1E6;
                 data->q3 = (float)YIS106_GetSignedInt(data_ptr + 12U) * YIS106_SCALE_1E6;
                 data->quaternion_valid = true;
+                quat_updated = true;
             }
             break;
 
@@ -1044,13 +1049,15 @@ static YIS106_StatusTypeDef YIS106_ParsePayload(struct YIS106_Internal *internal
     }
 
 #if (YIS106_USE_MAG != 0)
-    if (updated && data->accel_valid && data->angle_valid && (data->mag_valid || data->mag_norm_valid) &&
-        (accel_updated || angle_updated || mag_updated)) {
+    if (updated && data->accel_valid && data->angle_valid && data->quaternion_valid &&
+        (data->mag_valid || data->mag_norm_valid) &&
+        accel_updated && angle_updated && quat_updated && mag_updated) {
         YIS106_PushDataSample(internal);
     }
 #else
     (void)mag_updated;
-    if (updated && data->accel_valid && data->angle_valid && (accel_updated || angle_updated)) {
+    if (updated && data->accel_valid && data->angle_valid && data->quaternion_valid &&
+        accel_updated && angle_updated && quat_updated) {
         YIS106_PushDataSample(internal);
     }
 #endif

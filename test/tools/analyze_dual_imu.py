@@ -147,6 +147,36 @@ def best_fit_installation_rotation(icm_vectors, yis_vectors):
     }
 
 
+def _time_aligned_gyro_pairs(array):
+    """Pair bias-corrected gyros in sensor time, not telemetry row time."""
+    array = np.asarray(array, dtype=float)
+    icm_time = array[:, 1]
+    yis_time = array[:, 2]
+    icm = array[:, 6:9] - array[:, 27:30]
+    yis = array[:, 12:15] - array[:, 30:33]
+
+    order = np.argsort(yis_time)
+    yis_time = yis_time[order]
+    yis = yis[order]
+    yis_time, unique_indices = np.unique(yis_time, return_index=True)
+    yis = yis[unique_indices]
+    if len(yis_time) < 2:
+        raise ValueError("at least two distinct YIS timestamps are required")
+
+    inside = (icm_time >= yis_time[0]) & (icm_time <= yis_time[-1])
+    icm_time = icm_time[inside]
+    icm = icm[inside]
+    if len(icm) < 2:
+        raise ValueError("not enough overlapping ICM/YIS timestamps")
+    yis_aligned = np.column_stack(
+        [np.interp(icm_time, yis_time, yis[:, axis]) for axis in range(3)]
+    )
+    dynamic = (np.linalg.norm(icm, axis=1) >= 10.0) & (
+        np.linalg.norm(yis_aligned, axis=1) >= 10.0
+    )
+    return icm[dynamic], yis_aligned[dynamic]
+
+
 def _status_intervals(rows):
     intervals = []
     start = None
@@ -204,6 +234,14 @@ def build_report(rows, align_initial_yaw=False):
     reference = array[:, 15:19]
     icm_algorithm = array[:, 19:23]
     yis_algorithm = array[:, 23:27]
+    quaternion_norms_ok = (
+        (np.linalg.norm(reference, axis=1) > 1e-9)
+        & (np.linalg.norm(icm_algorithm, axis=1) > 1e-9)
+        & (np.linalg.norm(yis_algorithm, axis=1) > 1e-9)
+    )
+    initialized = (np.asarray(array[:, 39], dtype=np.int64) & 2) != 0
+    attitude_valid = initialized & quaternion_norms_ok
+    valid_rows = array[attitude_valid]
     comparison_inputs = [
         ("yis_raw_algorithm_vs_yis_reference", yis_algorithm, reference),
         ("icm_algorithm_vs_yis_reference", icm_algorithm, reference),
@@ -211,17 +249,30 @@ def build_report(rows, align_initial_yaw=False):
     ]
     comparisons = {}
     for name, estimated, target in comparison_inputs:
+        estimated = estimated[attitude_valid]
+        target = target[attitude_valid]
+        if len(estimated) == 0:
+            comparisons[name] = {
+                "available": False,
+                "reason": "no initialized rows with three finite non-zero quaternions",
+            }
+            continue
         metrics = attitude_error_metrics(estimated, target, align_initial_yaw)
-        metrics["static_drift"] = _static_drift(rows, estimated, target, align_initial_yaw)
+        metrics["available"] = True
+        metrics["static_drift"] = _static_drift(valid_rows, estimated, target, align_initial_yaw)
         comparisons[name] = metrics
     try:
-        installation = best_fit_installation_rotation(array[:, 6:9], array[:, 12:15])
+        icm_gyro, yis_gyro = _time_aligned_gyro_pairs(array)
+        installation = best_fit_installation_rotation(icm_gyro, yis_gyro)
+        installation["timestamp_alignment"] = "YIS gyro linearly interpolated to ICM sensor timestamps"
+        installation["bias_correction"] = "reported per-sensor gyro biases subtracted"
     except ValueError as error:
         installation = {"available": False, "reason": str(error)}
     status_intervals = _status_intervals(rows)
     return {
         "schema_float_count": FLOAT_COUNT,
         "row_count": len(rows),
+        "attitude_valid_row_count": int(np.count_nonzero(attitude_valid)),
         "absolute_yaw_claimed": False,
         "yaw_note": "Six-axis yaw is a free gauge; optional alignment removes only the initial yaw difference.",
         "initial_yaw_gauge_alignment": bool(align_initial_yaw),

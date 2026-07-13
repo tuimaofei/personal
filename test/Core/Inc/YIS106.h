@@ -166,6 +166,7 @@ typedef struct {
     YIS106_UtcTime_t utc;
     uint32_t sample_timestamp;
     uint32_t data_ready_timestamp;
+    uint32_t host_receive_timestamp_us;
     bool imu_temp_valid;
     bool accel_valid;
     bool angle_valid;
@@ -189,7 +190,7 @@ typedef struct {
 } YIS106_Diagnostics_t;
 
 typedef struct {
-    uintptr_t _private[(4096U + sizeof(uintptr_t) - 1U) / sizeof(uintptr_t)];
+    uintptr_t _private[(12288U + sizeof(uintptr_t) - 1U) / sizeof(uintptr_t)];
 } YIS106_HandleTypeDef;
 
 YIS106_StatusTypeDef YIS106_Begin(YIS106_HandleTypeDef *hdev,
@@ -205,7 +206,8 @@ YIS106_StatusTypeDef YIS106_SetMagReferenceHeading(YIS106_HandleTypeDef *hdev, b
 YIS106_StatusTypeDef YIS106_SetUartBaudRate(YIS106_HandleTypeDef *hdev, YIS106_UartBaud_t baud, bool save_to_flash);
 bool YIS106_GetUartBaudCode(uint32_t baud, YIS106_UartBaud_t *baud_code);
 YIS106_StatusTypeDef YIS106_StartReceive(YIS106_HandleTypeDef *hdev);
-YIS106_StatusTypeDef YIS106_RxEventCallback(YIS106_HandleTypeDef *hdev, const uint8_t *data, uint16_t len);
+YIS106_StatusTypeDef YIS106_RxEventCallback(YIS106_HandleTypeDef *hdev, const uint8_t *data,
+                                            uint16_t len, uint32_t receive_time_us);
 bool YIS106_GetData(YIS106_HandleTypeDef *hdev, YIS106_Data_t *output);
 bool YIS106_TakeValidFrame(YIS106_HandleTypeDef *hdev);
 const uint8_t *YIS106_GetRxBuffer(YIS106_HandleTypeDef *hdev);

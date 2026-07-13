@@ -60,11 +60,13 @@ const uint8_t *YIS106_GetRxBuffer(YIS106_HandleTypeDef *hdev)
     return (const uint8_t *)hdev;
 }
 YIS106_StatusTypeDef YIS106_RxEventCallback(YIS106_HandleTypeDef *hdev,
-                                             const uint8_t *data, uint16_t len)
+                                             const uint8_t *data, uint16_t len,
+                                             uint32_t receive_time_us)
 {
     (void)hdev;
     (void)data;
     (void)len;
+    (void)receive_time_us;
     return YIS106_OK;
 }
 
@@ -89,6 +91,8 @@ static void feed_static_pair(DualImuApp_t *app, uint32_t t)
 int main(void)
 {
     DualImuApp_t app;
+    DualImuApp_t dropout;
+    DualImuApp_t no_drdy;
     SPI_HandleTypeDef spi = {0};
     UART_HandleTypeDef uart = {0};
     IMU_Attitude_t yis_before;
@@ -119,6 +123,33 @@ int main(void)
     DualImuApp_OnYisSample(&app, &app.yis_data, 1200000U);
     DualImuApp_OnYisSample(&app, &app.yis_data, 1205000U);
     assert(app.yis_duplicate_count == 1U);
+
+    DualImuApp_Init(&dropout, &spi, &uart, 0U);
+    feed_static_pair(&dropout, 0U);
+    moving.accel_m_s2_z = 9.80665f;
+    moving.gyro_dps_z = 0.0f;
+    for (t = 5000U; t <= 1100000U; t += 5000U) {
+        DualImuApp_OnIcmSample(&dropout, &moving, t);
+    }
+    assert(!dropout.initialized);
+    for (t = 1200000U; t <= 2300000U; t += 5000U) {
+        feed_static_pair(&dropout, t);
+    }
+    assert(dropout.initialized);
+
+    DualImuApp_Init(&no_drdy, &spi, &uart, 0U);
+    for (t = 0U; t <= 100000U; t += 5000U) {
+        DualImuApp_Task(&no_drdy, t);
+    }
+    assert(!no_drdy.icm_online);
+
+    t = app.yis_sample_timestamp_us;
+    app.yis_data.sample_timestamp_valid = false;
+    app.yis_data.data_ready_timestamp_valid = false;
+    app.yis_data.host_receive_timestamp_us = 1300000U;
+    DualImuApp_OnYisSample(&app, &app.yis_data, 1300000U);
+    assert(app.yis_sample_timestamp_us > t);
+    assert((uint32_t)(app.yis_sample_timestamp_us - t) <= 20000U);
 
     return 0;
 }

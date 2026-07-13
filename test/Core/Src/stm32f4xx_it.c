@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "dual_imu_app.h"
+#include "time_us.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -252,7 +253,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
   {
     return;
   }
-  DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size);
+  DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size, TimeUs_Get());
 }
 
 /* USER CODE END 1 */
