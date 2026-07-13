@@ -10,7 +10,7 @@
 #define REG_IREG_ADDR_15_8 0x7CU
 #define REG_MISC2 0x7FU
 #define ICM45686_SPI_READ_BIT 0x80U
-#define SPI_TIMEOUT_MS 100U
+#define SPI_TIMEOUT_MS 5U
 
 static void cs(GPIO_PinState state)
 {
@@ -89,15 +89,24 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
     if (h == 0 || h->spi == 0) {
         return HAL_ERROR;
     }
+    h->diagnostics.init_attempt_count++;
+    h->diagnostics.whoami_before_reset = 0U;
+    h->diagnostics.whoami_after_reset = 0U;
+    h->diagnostics.failed_reg = 0U;
+    h->diagnostics.expected_value = 0U;
+    h->diagnostics.actual_value = 0U;
+    h->diagnostics.hal_error_code = 0U;
     if (transfer_read(h, REG_WHO_AM_I, &h->diagnostics.whoami_before_reset, 1U) != HAL_OK ||
         h->diagnostics.whoami_before_reset != ICM45686_WHO_AM_I_VALUE) {
         h->diagnostics.failed_reg = REG_WHO_AM_I;
         h->diagnostics.expected_value = ICM45686_WHO_AM_I_VALUE;
         h->diagnostics.actual_value = h->diagnostics.whoami_before_reset;
+        h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
     if (transfer_write(h, REG_MISC2, &reset, 1U) != HAL_OK) {
         h->diagnostics.failed_reg = REG_MISC2;
+        h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
     HAL_Delay(20U);
@@ -107,12 +116,19 @@ HAL_StatusTypeDef ICM45686_Init(ICM45686_HandleTypeDef *h)
         h->diagnostics.failed_reg = REG_WHO_AM_I;
         h->diagnostics.expected_value = ICM45686_WHO_AM_I_VALUE;
         h->diagnostics.actual_value = h->diagnostics.whoami_after_reset;
+        h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
-    if (transfer_write(h, REG_IREG_ADDR_15_8, big_endian, sizeof(big_endian)) != HAL_OK ||
-        write_checked(h, REG_ACCEL_CONFIG0, 0x25U) != HAL_OK ||
+    if (transfer_write(h, REG_IREG_ADDR_15_8, big_endian, sizeof(big_endian)) != HAL_OK) {
+        h->diagnostics.failed_reg = REG_IREG_ADDR_15_8;
+        h->diagnostics.init_failure_count++;
+        return HAL_ERROR;
+    }
+    HAL_Delay(1U);
+    if (write_checked(h, REG_ACCEL_CONFIG0, 0x25U) != HAL_OK ||
         write_checked(h, REG_GYRO_CONFIG0, 0x15U) != HAL_OK ||
         write_checked(h, REG_PWR_MGMT0, 0x0FU) != HAL_OK) {
+        h->diagnostics.init_failure_count++;
         return HAL_ERROR;
     }
     HAL_Delay(50U);

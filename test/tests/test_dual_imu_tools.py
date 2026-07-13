@@ -35,23 +35,23 @@ def base_row(time_s=0.0):
 
 
 class SchemaAndCaptureTests(unittest.TestCase):
-    def test_schema_has_exact_fixed_51_column_header(self):
-        self.assertEqual(51, schema.FLOAT_COUNT)
-        self.assertEqual(51, len(schema.CSV_HEADER))
+    def test_schema_has_exact_fixed_59_column_header(self):
+        self.assertEqual(59, schema.FLOAT_COUNT)
+        self.assertEqual(59, len(schema.CSV_HEADER))
         self.assertEqual(len(schema.CSV_HEADER), len(set(schema.CSV_HEADER)))
         self.assertEqual("mcu_time_s", schema.CSV_HEADER[0])
-        self.assertEqual("yis_duplicate_count", schema.CSV_HEADER[-1])
+        self.assertEqual("icm_hal_error_code", schema.CSV_HEADER[-1])
         self.assertEqual(b"\x00\x00\x80\x7f", schema.JUSTFLOAT_TAIL)
 
     def test_decoder_recovers_fragmented_frames_and_ignores_garbage(self):
-        first = [float(index) for index in range(51)]
-        second = [float(index + 100) for index in range(51)]
+        first = [float(index) for index in range(schema.FLOAT_COUNT)]
+        second = [float(index + 100) for index in range(schema.FLOAT_COUNT)]
         encoded = (
             b"unframed garbage"
-            + struct.pack("<51f", *first)
+            + struct.pack(f"<{schema.FLOAT_COUNT}f", *first)
             + schema.JUSTFLOAT_TAIL
             + b"bad"
-            + struct.pack("<51f", *second)
+            + struct.pack(f"<{schema.FLOAT_COUNT}f", *second)
             + schema.JUSTFLOAT_TAIL
         )
         decoder = capture.JustFloatDecoder()
@@ -151,6 +151,18 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(2, report["row_count"])
         self.assertEqual(1, report["attitude_valid_row_count"])
         self.assertTrue(
+            report["comparisons"]["icm_algorithm_vs_yis_reference"]["available"]
+        )
+
+    def test_yis_only_initialization_still_produces_reference_comparison(self):
+        row = base_row(0.01)
+        row[19:23] = [0.0, 0.0, 0.0, 0.0]
+        row[39] = 32.0
+        report = analyze.build_report([row])
+        self.assertTrue(
+            report["comparisons"]["yis_raw_algorithm_vs_yis_reference"]["available"]
+        )
+        self.assertFalse(
             report["comparisons"]["icm_algorithm_vs_yis_reference"]["available"]
         )
 

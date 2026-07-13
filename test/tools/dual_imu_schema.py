@@ -1,6 +1,6 @@
 """Fixed VOFA JustFloat/CSV contract for dual-IMU captures."""
 
-FLOAT_COUNT = 51
+FLOAT_COUNT = 59
 JUSTFLOAT_TAIL = b"\x00\x00\x80\x7f"
 
 CSV_HEADER = [
@@ -55,9 +55,17 @@ CSV_HEADER = [
     "yis_invalid_count",
     "yis_timestamp_fallback_count",
     "yis_duplicate_count",
+    "icm_init_attempt_count",
+    "icm_init_failure_count",
+    "icm_whoami_before_reset",
+    "icm_whoami_after_reset",
+    "icm_failed_reg",
+    "icm_expected_value",
+    "icm_actual_value",
+    "icm_hal_error_code",
 ]
 
 COUNTER_COLUMNS = CSV_HEADER[42:51]
 
 if len(CSV_HEADER) != FLOAT_COUNT:
-    raise RuntimeError("dual-IMU schema must contain exactly 51 columns")
+    raise RuntimeError("dual-IMU schema must contain exactly 59 columns")

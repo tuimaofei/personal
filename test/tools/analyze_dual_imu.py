@@ -212,11 +212,11 @@ def _read_raw_csv(path):
         reader = csv.reader(stream)
         header = next(reader, None)
         if header != CSV_HEADER:
-            raise ValueError("CSV header does not exactly match the fixed 51-column schema")
+            raise ValueError(f"CSV header does not exactly match the fixed {FLOAT_COUNT}-column schema")
         rows = []
         for line_number, fields in enumerate(reader, start=2):
             if len(fields) != FLOAT_COUNT:
-                raise ValueError(f"line {line_number}: expected 51 columns, got {len(fields)}")
+                raise ValueError(f"line {line_number}: expected {FLOAT_COUNT} columns, got {len(fields)}")
             try:
                 row = [float(field) for field in fields]
             except ValueError as error:
@@ -234,32 +234,34 @@ def build_report(rows, align_initial_yaw=False):
     reference = array[:, 15:19]
     icm_algorithm = array[:, 19:23]
     yis_algorithm = array[:, 23:27]
-    quaternion_norms_ok = (
-        (np.linalg.norm(reference, axis=1) > 1e-9)
-        & (np.linalg.norm(icm_algorithm, axis=1) > 1e-9)
-        & (np.linalg.norm(yis_algorithm, axis=1) > 1e-9)
-    )
-    initialized = (np.asarray(array[:, 39], dtype=np.int64) & 2) != 0
-    attitude_valid = initialized & quaternion_norms_ok
-    valid_rows = array[attitude_valid]
+    reference_ok = np.linalg.norm(reference, axis=1) > 1e-9
+    icm_ok = np.linalg.norm(icm_algorithm, axis=1) > 1e-9
+    yis_ok = np.linalg.norm(yis_algorithm, axis=1) > 1e-9
+    status = np.asarray(array[:, 39], dtype=np.int64)
+    legacy_both_initialized = (status & 2) != 0
+    icm_initialized = legacy_both_initialized | ((status & 16) != 0)
+    yis_initialized = legacy_both_initialized | ((status & 32) != 0)
+    icm_valid = icm_initialized & icm_ok
+    yis_valid = yis_initialized & yis_ok
+    attitude_valid = icm_valid | yis_valid
     comparison_inputs = [
-        ("yis_raw_algorithm_vs_yis_reference", yis_algorithm, reference),
-        ("icm_algorithm_vs_yis_reference", icm_algorithm, reference),
-        ("icm_algorithm_vs_yis_raw_algorithm", icm_algorithm, yis_algorithm),
+        ("yis_raw_algorithm_vs_yis_reference", yis_algorithm, reference, yis_valid & reference_ok),
+        ("icm_algorithm_vs_yis_reference", icm_algorithm, reference, icm_valid & reference_ok),
+        ("icm_algorithm_vs_yis_raw_algorithm", icm_algorithm, yis_algorithm, icm_valid & yis_valid),
     ]
     comparisons = {}
-    for name, estimated, target in comparison_inputs:
-        estimated = estimated[attitude_valid]
-        target = target[attitude_valid]
+    for name, estimated, target, valid in comparison_inputs:
+        estimated = estimated[valid]
+        target = target[valid]
         if len(estimated) == 0:
             comparisons[name] = {
                 "available": False,
-                "reason": "no initialized rows with three finite non-zero quaternions",
+                "reason": "no rows with the required initialized finite non-zero quaternions",
             }
             continue
         metrics = attitude_error_metrics(estimated, target, align_initial_yaw)
         metrics["available"] = True
-        metrics["static_drift"] = _static_drift(valid_rows, estimated, target, align_initial_yaw)
+        metrics["static_drift"] = _static_drift(array[valid], estimated, target, align_initial_yaw)
         comparisons[name] = metrics
     try:
         icm_gyro, yis_gyro = _time_aligned_gyro_pairs(array)

@@ -20,7 +20,7 @@ typedef struct {
     SampleScheduler_t icm_scheduler;
     float alignment_acc_sum[2][3];
     uint32_t alignment_sample_count[2];
-    uint32_t alignment_start_us;
+    uint32_t alignment_start_us[2];
     uint32_t next_icm_retry_us;
     uint32_t last_yis_sensor_timestamp;
     uint32_t yis_filter_timestamp_us;
@@ -33,13 +33,13 @@ typedef struct {
     uint32_t yis_sample_count;
     uint32_t yis_timestamp_fallback_count;
     uint32_t yis_duplicate_count;
-    uint8_t alignment_timing;
-    uint8_t icm_static;
-    uint8_t yis_static;
+    uint8_t alignment_timing[2];
     uint8_t icm_online;
     uint8_t icm_consecutive_errors;
     uint8_t yis_sensor_timestamp_valid;
     uint8_t yis_filter_timestamp_valid;
+    uint8_t icm_initialized;
+    uint8_t yis_initialized;
     uint8_t initialized;
 } DualImuApp_t;
 

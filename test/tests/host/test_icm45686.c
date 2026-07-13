@@ -62,6 +62,8 @@ int main(void)
 
     registers[0x72U] = ICM45686_WHO_AM_I_VALUE;
     assert(ICM45686_Init(&h) == HAL_OK);
+    assert(h.diagnostics.init_attempt_count == 1U);
+    assert(h.diagnostics.init_failure_count == 0U);
     assert(h.diagnostics.whoami_before_reset == ICM45686_WHO_AM_I_VALUE);
     assert(h.diagnostics.whoami_after_reset == ICM45686_WHO_AM_I_VALUE);
     assert(registers[0x1BU] == 0x25U);
@@ -70,7 +72,11 @@ int main(void)
 
     registers[0x72U] = 0U;
     assert(ICM45686_Init(&h) == HAL_ERROR);
+    assert(h.diagnostics.init_attempt_count == 2U);
+    assert(h.diagnostics.init_failure_count == 1U);
     assert(h.diagnostics.failed_reg == 0x72U);
+    assert(h.diagnostics.expected_value == ICM45686_WHO_AM_I_VALUE);
+    assert(h.diagnostics.actual_value == 0U);
     registers[0x72U] = ICM45686_WHO_AM_I_VALUE;
 
     mismatch_reg = 0x1BU;

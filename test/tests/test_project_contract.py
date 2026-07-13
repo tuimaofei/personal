@@ -123,8 +123,8 @@ class ProjectContractTest(unittest.TestCase):
             "RCC.HCLKFreq_Value=168000000",
             "RCC.APB2CLKDivider=RCC_HCLK_DIV2",
             "RCC.APB2Freq_Value=84000000",
-            "SPI1.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_8",
-            "SPI1.CalculateBaudRate=10.5 MBits/s",
+            "SPI1.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_64",
+            "SPI1.CalculateBaudRate=1.3125 MBits/s",
             "USART1.BaudRate=460800",
             "USART3.BaudRate=921600",
             "Dma.USART1_RX.0.Direction=DMA_PERIPH_TO_MEMORY",
@@ -144,7 +144,7 @@ class ProjectContractTest(unittest.TestCase):
         self.assertIn("hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;", self.spi_c)
         self.assertIn("hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;", self.spi_c)
         self.assertIn(
-            "hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_8;",
+            "hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_64;",
             self.spi_c,
         )
         self.assertIn("#define ICM45686_CS_Pin GPIO_PIN_4", self.main_h)

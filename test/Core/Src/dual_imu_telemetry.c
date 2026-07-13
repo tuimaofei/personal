@@ -17,6 +17,8 @@ size_t DualImuTelemetry_Pack(const DualImuApp_t *app, float mcu_time_s,
     if (app->initialized) status |= DUAL_IMU_STATUS_ALGORITHMS_INITIALIZED;
     if (app->icm_attitude.attitude_unreliable) status |= DUAL_IMU_STATUS_ICM_ATTITUDE_UNRELIABLE;
     if (app->yis_attitude.attitude_unreliable) status |= DUAL_IMU_STATUS_YIS_ATTITUDE_UNRELIABLE;
+    if (app->icm_initialized) status |= DUAL_IMU_STATUS_ICM_ALGORITHM_INITIALIZED;
+    if (app->yis_initialized) status |= DUAL_IMU_STATUS_YIS_ALGORITHM_INITIALIZED;
     yis_invalid = app->yis_diagnostics.crc_error_count +
                   app->yis_diagnostics.length_error_count +
                   app->yis_diagnostics.queue_overflow_count +
@@ -45,6 +47,14 @@ size_t DualImuTelemetry_Pack(const DualImuApp_t *app, float mcu_time_s,
     f[48] = (float)yis_invalid;
     f[49] = (float)app->yis_timestamp_fallback_count;
     f[50] = (float)app->yis_duplicate_count;
+    f[51] = (float)icm->init_attempt_count;
+    f[52] = (float)icm->init_failure_count;
+    f[53] = (float)icm->whoami_before_reset;
+    f[54] = (float)icm->whoami_after_reset;
+    f[55] = (float)icm->failed_reg;
+    f[56] = (float)icm->expected_value;
+    f[57] = (float)icm->actual_value;
+    f[58] = (float)icm->hal_error_code;
     return DUAL_IMU_TELEMETRY_COUNT;
 }
 

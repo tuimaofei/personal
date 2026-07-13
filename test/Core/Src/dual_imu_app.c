@@ -8,7 +8,6 @@
 #define DUAL_IMU_ALIGNMENT_DURATION_US   1000000U
 #define DUAL_IMU_YIS_MIN_DT_US               1000U
 #define DUAL_IMU_YIS_MAX_DT_US              20000U
-#define DUAL_IMU_ALIGNMENT_MAX_SKEW_US      20000U
 #define DUAL_IMU_ICM_NOT_READY_TIMEOUT_US   50000U
 #define DUAL_IMU_MAX_ICM_ERRORS                  5U
 #define DUAL_IMU_STATIC_GYRO_DPS               2.0f
@@ -27,59 +26,53 @@ static uint8_t dual_imu_is_static(const float acc[3], const float gyro[3])
             gyro_norm < DUAL_IMU_STATIC_GYRO_DPS) ? 1U : 0U;
 }
 
-static void dual_imu_reset_alignment(DualImuApp_t *app)
+static void dual_imu_reset_alignment(DualImuApp_t *app, uint8_t source)
 {
-    memset(app->alignment_acc_sum, 0, sizeof(app->alignment_acc_sum));
-    memset(app->alignment_sample_count, 0, sizeof(app->alignment_sample_count));
-    app->alignment_timing = 0U;
-    app->icm_static = 0U;
-    app->yis_static = 0U;
+    memset(app->alignment_acc_sum[source], 0, sizeof(app->alignment_acc_sum[source]));
+    app->alignment_sample_count[source] = 0U;
+    app->alignment_timing[source] = 0U;
 }
 
-static void dual_imu_try_finish_alignment(DualImuApp_t *app, uint32_t now_us)
+static void dual_imu_try_finish_alignment(DualImuApp_t *app, uint8_t source,
+                                          uint32_t now_us)
 {
-    float icm_count;
-    float yis_count;
+    float count;
+    IMU_Attitude_t *attitude;
+    uint32_t timestamp_us;
 
-    if (app->initialized || !app->icm_static || !app->yis_static) {
-        return;
-    }
-
-    if ((uint32_t)(now_us - app->last_icm_receive_us) > DUAL_IMU_ALIGNMENT_MAX_SKEW_US ||
-        (uint32_t)(now_us - app->last_yis_receive_us) > DUAL_IMU_ALIGNMENT_MAX_SKEW_US) {
-        dual_imu_reset_alignment(app);
+    if ((source == DUAL_IMU_SOURCE_ICM && app->icm_initialized) ||
+        (source == DUAL_IMU_SOURCE_YIS && app->yis_initialized)) {
         return;
     }
 
-    if (!app->alignment_timing) {
-        app->alignment_start_us = now_us;
-        app->alignment_timing = 1U;
+    if (!app->alignment_timing[source]) {
+        app->alignment_start_us[source] = now_us;
+        app->alignment_timing[source] = 1U;
         return;
     }
 
-    if ((uint32_t)(now_us - app->alignment_start_us) < DUAL_IMU_ALIGNMENT_DURATION_US ||
-        app->alignment_sample_count[DUAL_IMU_SOURCE_ICM] == 0U ||
-        app->alignment_sample_count[DUAL_IMU_SOURCE_YIS] == 0U) {
+    if ((uint32_t)(now_us - app->alignment_start_us[source]) < DUAL_IMU_ALIGNMENT_DURATION_US ||
+        app->alignment_sample_count[source] == 0U) {
         return;
     }
 
-    icm_count = (float)app->alignment_sample_count[DUAL_IMU_SOURCE_ICM];
-    yis_count = (float)app->alignment_sample_count[DUAL_IMU_SOURCE_YIS];
-    if (!IMU_Attitude_InitFromAccel(&app->icm_attitude,
-                                    app->alignment_acc_sum[0][0] / icm_count,
-                                    app->alignment_acc_sum[0][1] / icm_count,
-                                    app->alignment_acc_sum[0][2] / icm_count,
-                                    app->icm_sample_timestamp_us)) {
+    count = (float)app->alignment_sample_count[source];
+    attitude = (source == DUAL_IMU_SOURCE_ICM) ? &app->icm_attitude : &app->yis_attitude;
+    timestamp_us = (source == DUAL_IMU_SOURCE_ICM) ?
+                   app->icm_sample_timestamp_us : app->yis_sample_timestamp_us;
+    if (!IMU_Attitude_InitFromAccel(attitude,
+                                    app->alignment_acc_sum[source][0] / count,
+                                    app->alignment_acc_sum[source][1] / count,
+                                    app->alignment_acc_sum[source][2] / count,
+                                    timestamp_us)) {
         return;
     }
-    if (!IMU_Attitude_InitFromAccel(&app->yis_attitude,
-                                    app->alignment_acc_sum[1][0] / yis_count,
-                                    app->alignment_acc_sum[1][1] / yis_count,
-                                    app->alignment_acc_sum[1][2] / yis_count,
-                                    app->yis_sample_timestamp_us)) {
-        return;
+    if (source == DUAL_IMU_SOURCE_ICM) {
+        app->icm_initialized = 1U;
+    } else {
+        app->yis_initialized = 1U;
     }
-    app->initialized = 1U;
+    app->initialized = (uint8_t)(app->icm_initialized && app->yis_initialized);
 }
 
 static void dual_imu_alignment_sample(DualImuApp_t *app, uint8_t source,
@@ -89,22 +82,20 @@ static void dual_imu_alignment_sample(DualImuApp_t *app, uint8_t source,
     uint8_t is_static = dual_imu_is_static(acc, gyro);
 
     if (!is_static) {
-        dual_imu_reset_alignment(app);
+        dual_imu_reset_alignment(app, source);
         return;
     }
 
     if (source == DUAL_IMU_SOURCE_ICM) {
-        app->icm_static = 1U;
         app->last_icm_receive_us = now_us;
     } else {
-        app->yis_static = 1U;
         app->last_yis_receive_us = now_us;
     }
     app->alignment_acc_sum[source][0] += acc[0];
     app->alignment_acc_sum[source][1] += acc[1];
     app->alignment_acc_sum[source][2] += acc[2];
     app->alignment_sample_count[source]++;
-    dual_imu_try_finish_alignment(app, now_us);
+    dual_imu_try_finish_alignment(app, source, now_us);
 }
 
 void DualImuApp_Init(DualImuApp_t *app, SPI_HandleTypeDef *spi,
@@ -149,7 +140,7 @@ void DualImuApp_OnIcmSample(DualImuApp_t *app,
     AxisMap_Apply(&AXIS_MAP_ICM45686, acc_native, acc);
     AxisMap_Apply(&AXIS_MAP_ICM45686, gyro_native, gyro);
 
-    if (!app->initialized) {
+    if (!app->icm_initialized) {
         dual_imu_alignment_sample(app, DUAL_IMU_SOURCE_ICM, acc, gyro, now_us);
     } else {
         (void)IMU_Attitude_Update(&app->icm_attitude,
@@ -232,7 +223,7 @@ void DualImuApp_OnYisSample(DualImuApp_t *app,
     AxisMap_Apply(&AXIS_MAP_YIS106, acc_native, acc);
     AxisMap_Apply(&AXIS_MAP_YIS106, gyro_native, gyro);
 
-    if (!app->initialized) {
+    if (!app->yis_initialized) {
         dual_imu_alignment_sample(app, DUAL_IMU_SOURCE_YIS, acc, gyro, host_time_us);
     } else {
         (void)IMU_Attitude_Update(&app->yis_attitude,

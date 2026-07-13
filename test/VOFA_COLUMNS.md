@@ -1,6 +1,6 @@
 # Dual-IMU VOFA JustFloat columns
 
-USART3 uses 921600 baud and emits 51 little-endian floats followed by `00 00 80 7F` at 100 Hz.
+USART3 uses 921600 baud and emits 59 little-endian floats followed by `00 00 80 7F` at 100 Hz.
 
 | Index | Name/unit |
 |---:|---|
@@ -17,10 +17,13 @@ USART3 uses 921600 baud and emits 51 little-endian floats followed by `00 00 80 
 |33-34|ICM/YIS `acc_trust`|
 |35-36|ICM/YIS `update_dt_s`|
 |37-38|ICM/YIS `update_rate_hz`|
-|39|status bits: bit0 ICM online, bit1 both algorithms initialized, bit2 ICM attitude unreliable, bit3 YIS attitude unreliable|
+|39|status bits: bit0 ICM online, bit1 both algorithms initialized, bit2 ICM attitude unreliable, bit3 YIS attitude unreliable, bit4 ICM algorithm initialized, bit5 YIS algorithm initialized|
 |40-41|ICM/YIS valid sample counts|
 |42-47|ICM not-ready, SPI-error, all-zero, all-FF, same-frame, retry counts|
 |48-50|YIS invalid aggregate, timestamp-fallback, duplicate counts|
+|51-52|ICM initialization attempt/failure counts|
+|53-54|ICM WHO_AM_I before/after reset (`0xE9` expected)|
+|55-58|ICM failed register, expected value, actual value, HAL SPI error code|
 
 ## Labeled capture
 

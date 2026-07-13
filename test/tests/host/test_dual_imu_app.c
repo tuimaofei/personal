@@ -88,6 +88,18 @@ static void feed_static_pair(DualImuApp_t *app, uint32_t t)
     DualImuApp_OnYisSample(app, &yis, t);
 }
 
+static void feed_static_yis(DualImuApp_t *app, uint32_t t)
+{
+    YIS106_Data_t yis = {0};
+    yis.accel_z = 9.80665f;
+    yis.accel_valid = true;
+    yis.angle_valid = true;
+    yis.quaternion_valid = true;
+    yis.sample_timestamp = t;
+    yis.sample_timestamp_valid = true;
+    DualImuApp_OnYisSample(app, &yis, t);
+}
+
 int main(void)
 {
     DualImuApp_t app;
@@ -104,9 +116,21 @@ int main(void)
     assert(&app.icm_attitude != &app.yis_attitude);
 
     for (t = 0U; t <= 1100000U; t += 5000U) {
+        feed_static_yis(&app, t);
+    }
+    assert(app.yis_initialized);
+    assert(app.yis_attitude.initialized);
+    assert(!app.icm_initialized);
+    assert(!app.initialized);
+
+    DualImuApp_Init(&app, &spi, &uart, 0U);
+
+    for (t = 0U; t <= 1100000U; t += 5000U) {
         feed_static_pair(&app, t);
     }
     assert(app.initialized);
+    assert(app.icm_initialized);
+    assert(app.yis_initialized);
     assert(app.icm_attitude.initialized);
     assert(app.yis_attitude.initialized);
 
@@ -132,6 +156,8 @@ int main(void)
         DualImuApp_OnIcmSample(&dropout, &moving, t);
     }
     assert(!dropout.initialized);
+    assert(dropout.icm_initialized);
+    assert(!dropout.yis_initialized);
     for (t = 1200000U; t <= 2300000U; t += 5000U) {
         feed_static_pair(&dropout, t);
     }

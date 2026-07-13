@@ -10,7 +10,7 @@ from dual_imu_schema import CSV_HEADER, FLOAT_COUNT, JUSTFLOAT_TAIL
 
 
 class JustFloatDecoder:
-    """Incrementally recover fixed 51-float frames ending in the VOFA tail."""
+    """Incrementally recover fixed-width frames ending in the VOFA tail."""
 
     payload_size = FLOAT_COUNT * 4
 
@@ -30,7 +30,7 @@ class JustFloatDecoder:
                 break
             if tail_at >= self.payload_size:
                 payload = self._buffer[tail_at - self.payload_size : tail_at]
-                values = list(struct.unpack("<51f", payload))
+                values = list(struct.unpack(f"<{FLOAT_COUNT}f", payload))
                 if all(math.isfinite(value) for value in values):
                     frames.append(values)
             del self._buffer[: tail_at + len(JUSTFLOAT_TAIL)]

@@ -20,14 +20,19 @@ void TimeUs_Init(void)
 
 uint32_t TimeUs_Get(void)
 {
-    uint32_t now_cycle = DWT->CYCCNT;
-    uint32_t delta = now_cycle - last_cycle;
+    uint32_t primask = __get_PRIMASK();
+    uint32_t now_cycle;
+    uint32_t delta;
     uint32_t elapsed_us;
 
+    __disable_irq();
+    now_cycle = DWT->CYCCNT;
+    delta = now_cycle - last_cycle;
     last_cycle = now_cycle;
     cycle_remainder += delta;
     elapsed_us = cycle_remainder / cycles_per_us;
     cycle_remainder -= elapsed_us * cycles_per_us;
     time_us_value += elapsed_us;
+    __set_PRIMASK(primask);
     return time_us_value;
 }

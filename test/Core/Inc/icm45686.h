@@ -18,6 +18,7 @@ typedef enum {
 } ICM45686_SampleResult_t;
 
 typedef struct {
+    uint32_t init_attempt_count, init_failure_count;
     uint32_t sample_count, not_ready_count, spi_error_count;
     uint32_t all_zero_count, all_ff_count, same_frame_count, retry_count;
     uint32_t hal_error_code;

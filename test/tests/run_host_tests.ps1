@@ -46,6 +46,10 @@ Build-And-Run "sample_scheduler" @(
     (Join-Path $HostTests "test_sample_scheduler.c"),
     (Join-Path $Src "sample_scheduler.c")
 ) @($Inc)
+Build-And-Run "time_us" @(
+    (Join-Path $HostTests "test_time_us.c"),
+    (Join-Path $Src "time_us.c")
+) @($FakeHal, $Inc)
 Build-And-Run "icm45686" @(
     (Join-Path $HostTests "test_icm45686.c"),
     (Join-Path $Src "icm45686.c")
