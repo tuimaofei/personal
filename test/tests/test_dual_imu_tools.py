@@ -27,20 +27,23 @@ def yaw_quaternion(degrees):
 
 def base_row(time_s=0.0):
     row = [0.0] * schema.FLOAT_COUNT
-    row[0:3] = [time_s, time_s, time_s]
-    row[15:19] = [1.0, 0.0, 0.0, 0.0]
-    row[19:23] = [1.0, 0.0, 0.0, 0.0]
-    row[23:27] = [1.0, 0.0, 0.0, 0.0]
+    row[12] = row[13] = row[16] = row[19] = time_s
+    row[40:43] = [1.0, 1.0, 1.0]
     return row
 
 
 class SchemaAndCaptureTests(unittest.TestCase):
-    def test_schema_has_exact_fixed_60_column_header(self):
-        self.assertEqual(60, schema.FLOAT_COUNT)
-        self.assertEqual(60, len(schema.CSV_HEADER))
+    def test_schema_starts_with_three_pitch_yaw_roll_groups(self):
+        self.assertEqual(56, schema.FLOAT_COUNT)
+        self.assertEqual(56, len(schema.CSV_HEADER))
         self.assertEqual(len(schema.CSV_HEADER), len(set(schema.CSV_HEADER)))
-        self.assertEqual("mcu_time_s", schema.CSV_HEADER[0])
-        self.assertEqual("icm_accel_config_before", schema.CSV_HEADER[-1])
+        self.assertEqual([
+            "icm45686_pitch", "icm45686_yaw", "icm45686_roll",
+            "icm42688_pitch", "icm42688_yaw", "icm42688_roll",
+            "yis_algorithm_pitch", "yis_algorithm_yaw", "yis_algorithm_roll",
+        ], schema.CSV_HEADER[:9])
+        self.assertEqual("yis_unreliable", schema.CSV_HEADER[-1])
+        self.assertIn("installation_calibrated", schema.CSV_HEADER)
         self.assertEqual(b"\x00\x00\x80\x7f", schema.JUSTFLOAT_TAIL)
 
     def test_decoder_recovers_fragmented_frames_and_ignores_garbage(self):
@@ -74,15 +77,15 @@ class SchemaAndCaptureTests(unittest.TestCase):
 class AnalysisTests(unittest.TestCase):
     def test_counter_deltas_and_time_gaps_preserve_resets(self):
         rows = [base_row(t) for t in [0.0, 0.01, 0.05, 0.02, 0.03]]
-        rows[0][42:51] = [10, 20, 30, 40, 50, 60, 70, 80, 90]
-        rows[-1][42:51] = [12, 23, 30, 41, 55, 60, 72, 81, 94]
+        rows[0][48:53] = list(range(10, 15))
+        rows[-1][48:53] = list(range(12, 17))
         timing = analyze.timing_metrics(rows)
         deltas = analyze.fault_counter_deltas(rows)
         self.assertEqual(1, timing["nonpositive_time_steps"])
         self.assertEqual(1, timing["gap_count"])
         self.assertAlmostEqual(0.04, timing["largest_positive_dt_s"])
-        self.assertEqual(2, deltas["icm_not_ready_count"])
-        self.assertEqual(4, deltas["yis_duplicate_count"])
+        self.assertEqual(2, deltas["icm45686_sequence_gaps"])
+        self.assertEqual(2, deltas["yis_timestamp_fallbacks"])
 
     def test_quaternion_identity_and_known_ten_degree_yaw_error(self):
         identity = [[1.0, 0.0, 0.0, 0.0]]
@@ -144,36 +147,34 @@ class AnalysisTests(unittest.TestCase):
 
     def test_startup_zero_quaternions_are_excluded_instead_of_crashing(self):
         startup = [0.0] * schema.FLOAT_COUNT
-        startup[0:3] = [0.0, 0.0, 0.0]
+        startup[0] = 0.0
         ready = base_row(0.01)
-        ready[39] = 2.0
         report = analyze.build_report([startup, ready])
         self.assertEqual(2, report["row_count"])
         self.assertEqual(1, report["attitude_valid_row_count"])
         self.assertTrue(
-            report["comparisons"]["icm_algorithm_vs_yis_reference"]["available"]
+            report["comparisons"]["icm45686_algorithm_vs_yis_reference"]["available"]
         )
 
     def test_yis_only_initialization_still_produces_reference_comparison(self):
         row = base_row(0.01)
-        row[19:23] = [0.0, 0.0, 0.0, 0.0]
-        row[39] = 32.0
+        row[40:42] = [0.0, 0.0]
         report = analyze.build_report([row])
         self.assertTrue(
             report["comparisons"]["yis_raw_algorithm_vs_yis_reference"]["available"]
         )
         self.assertFalse(
-            report["comparisons"]["icm_algorithm_vs_yis_reference"]["available"]
+            report["comparisons"]["icm45686_algorithm_vs_yis_reference"]["available"]
         )
 
     def test_installation_pairing_interpolates_yis_by_sensor_timestamp(self):
         rows = []
         for index, t in enumerate([0.00, 0.01, 0.02, 0.03]):
             row = base_row(t)
-            row[1] = t
-            row[2] = t + 0.005
-            row[6:9] = [20.0 + 100.0 * t, 15.0, 12.0]
-            row[12:15] = [20.0 + 100.0 * (t + 0.005), 15.0, 12.0]
+            row[13] = t
+            row[19] = t + 0.005
+            row[25:28] = [20.0 + 100.0 * t, 15.0, 12.0]
+            row[37:40] = [20.0 + 100.0 * (t + 0.005), 15.0, 12.0]
             rows.append(row)
         icm, yis = analyze._time_aligned_gyro_pairs(np.asarray(rows, dtype=float))
         self.assertGreaterEqual(len(icm), 2)

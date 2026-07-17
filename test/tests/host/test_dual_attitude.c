@@ -16,10 +16,23 @@ int main(void)
     IMU_Attitude_t a;
     IMU_Attitude_t b;
     IMU_Attitude_t before;
+    IMU_Attitude_Config_t config_a = {
+        1.0f, 0.03f, 0.2f, 0.08f, 0.035f, 0.0008f, 0.018f, 0.030f
+    };
+    IMU_Attitude_Config_t config_b = {
+        5.0f, 0.03f, 0.2f, 0.08f, 0.035f, 0.0008f, 0.018f, 0.030f
+    };
     uint32_t t;
 
-    IMU_Attitude_Init(&a, 0);
-    IMU_Attitude_Init(&b, 0);
+    IMU_Attitude_Init(&a, &config_a);
+    IMU_Attitude_Init(&b, &config_b);
+    assert(fabsf(a.config.kp - 1.0f) < 1.0e-6f);
+    assert(fabsf(b.config.kp - 5.0f) < 1.0e-6f);
+
+    config_b.kp = 7.0f;
+    IMU_Attitude_Init(&b, &config_b);
+    assert(fabsf(a.config.kp - 1.0f) < 1.0e-6f);
+    assert(fabsf(b.config.kp - 7.0f) < 1.0e-6f);
     assert(IMU_Attitude_InitFromAccel(&a, 0.0f, 0.0f, 9.80665f, 1000U));
     assert(IMU_Attitude_InitFromAccel(&b, 0.0f, 0.0f, 9.80665f, 1000U));
 

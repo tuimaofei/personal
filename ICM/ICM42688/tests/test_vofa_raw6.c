@@ -45,12 +45,18 @@ int main(void)
     float actual[6];
 
     assert(VOFA_Init(&uart, 460800U));
-    VOFA_SendRaw6(32767, -32768, 1, -1, 4660, -4660);
+    (void)VOFA_Data(6U, 32767.0f, -32768.0f, 1.0f, -1.0f, 4660.0f, -4660.0f);
 
     assert(captured_size == 28U);
     memcpy(actual, captured, sizeof(actual));
     assert(memcmp(actual, expected, sizeof(expected)) == 0);
     assert(memcmp(&captured[24], expected_tail, sizeof(expected_tail)) == 0);
+    assert(VOFA_GetDiagnostics()->request_count == 1U);
+    assert(VOFA_GetDiagnostics()->started_count == 1U);
+
+    uart.gState = 1U;
+    (void)VOFA_Data(3U, 1.0f, 2.0f, 3.0f);
+    assert(VOFA_GetDiagnostics()->busy_drop_count == 1U);
 
     return 0;
 }

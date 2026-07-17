@@ -52,7 +52,6 @@
 
 /* USER CODE BEGIN PV */
 DualImuApp_t dual_imu_app;
-static VOFA_Handle_t vofa;
 static DualImuTelemetry_t telemetry;
 
 /* USER CODE END PV */
@@ -103,11 +102,13 @@ int main(void)
   MX_CAN1_Init();
   MX_SPI1_Init();
   MX_USART1_UART_Init();
+  MX_USART2_UART_Init();
   MX_USART3_UART_Init();
+  MX_UART4_Init();
   /* USER CODE BEGIN 2 */
-  DualImuApp_Init(&dual_imu_app, &hspi1, &huart1, TimeUs_Get());
-  VOFA_Init(&vofa, &huart3, 10000U);
-  DualImuTelemetry_Init(&telemetry, &dual_imu_app, &vofa);
+  DualImuApp_Init(&dual_imu_app, &huart2, &huart4, &huart1, TimeUs_Get());
+  (void)VOFA_Init(&huart3, 921600U);
+  DualImuTelemetry_Init(&telemetry, &dual_imu_app, 10000U);
 
   /* USER CODE END 2 */
 

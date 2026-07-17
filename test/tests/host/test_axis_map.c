@@ -10,7 +10,7 @@ int main(void)
     const AxisMap_t z90 = {{{0.0f, -1.0f, 0.0f},
                             {1.0f,  0.0f, 0.0f},
                             {0.0f,  0.0f, 1.0f}}};
-    AxisMap_Apply(&AXIS_MAP_ICM45686, in, out);
+    AxisMap_Apply(&AXIS_MAP_ICM42688, in, out);
     assert(memcmp(out, in, sizeof(out)) == 0);
     AxisMap_Apply(&AXIS_MAP_YIS106, in, out);
     assert(memcmp(out, in, sizeof(out)) == 0);

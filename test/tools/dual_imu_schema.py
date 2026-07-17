@@ -1,72 +1,21 @@
-"""Fixed VOFA JustFloat/CSV contract for dual-IMU captures."""
-
-FLOAT_COUNT = 60
-JUSTFLOAT_TAIL = b"\x00\x00\x80\x7f"
-
-CSV_HEADER = [
-    "mcu_time_s",
-    "icm_time_s",
-    "yis_time_s",
-    "icm_accel_x",
-    "icm_accel_y",
-    "icm_accel_z",
-    "icm_gyro_x_dps",
-    "icm_gyro_y_dps",
-    "icm_gyro_z_dps",
-    "yis_accel_x",
-    "yis_accel_y",
-    "yis_accel_z",
-    "yis_gyro_x_dps",
-    "yis_gyro_y_dps",
-    "yis_gyro_z_dps",
-    "yis_reference_q0",
-    "yis_reference_q1",
-    "yis_reference_q2",
-    "yis_reference_q3",
-    "icm_algorithm_q0",
-    "icm_algorithm_q1",
-    "icm_algorithm_q2",
-    "icm_algorithm_q3",
-    "yis_algorithm_q0",
-    "yis_algorithm_q1",
-    "yis_algorithm_q2",
-    "yis_algorithm_q3",
-    "icm_gyro_bias_x_dps",
-    "icm_gyro_bias_y_dps",
-    "icm_gyro_bias_z_dps",
-    "yis_gyro_bias_x_dps",
-    "yis_gyro_bias_y_dps",
-    "yis_gyro_bias_z_dps",
-    "icm_acc_trust",
-    "yis_acc_trust",
-    "icm_update_dt_s",
-    "yis_update_dt_s",
-    "icm_update_rate_hz",
-    "yis_update_rate_hz",
-    "status_bits",
-    "icm_sample_count",
-    "yis_sample_count",
-    "icm_not_ready_count",
-    "icm_spi_error_count",
-    "icm_all_zero_count",
-    "icm_all_ff_count",
-    "icm_same_sample_count",
-    "icm_retry_count",
-    "yis_invalid_count",
-    "yis_timestamp_fallback_count",
-    "yis_duplicate_count",
-    "icm_init_attempt_count",
-    "icm_init_failure_count",
-    "icm_whoami_first",
-    "icm_whoami_confirm",
-    "icm_failed_reg",
-    "icm_expected_value",
-    "icm_actual_value",
-    "icm_hal_error_code",
-    "icm_accel_config_before",
-]
-
-COUNTER_COLUMNS = CSV_HEADER[42:51]
-
-if len(CSV_HEADER) != FLOAT_COUNT:
-    raise RuntimeError("dual-IMU schema must contain exactly 60 columns")
+"""Fixed 56-float VOFA/CSV contract for triple-IMU captures."""
+FLOAT_COUNT=56
+JUSTFLOAT_TAIL=b"\x00\x00\x80\x7f"
+CSV_HEADER=[
+"icm45686_pitch","icm45686_yaw","icm45686_roll",
+"icm42688_pitch","icm42688_yaw","icm42688_roll",
+"yis_algorithm_pitch","yis_algorithm_yaw","yis_algorithm_roll",
+"yis_reference_pitch","yis_reference_yaw","yis_reference_roll","mcu_time_s",
+"icm45686_sender_time_s","icm45686_receive_time_s","icm45686_sequence",
+"icm42688_sender_time_s","icm42688_receive_time_s","icm42688_sequence",
+"yis_sender_time_s","yis_receive_time_s","yis_sequence",
+"icm45686_accel_x","icm45686_accel_y","icm45686_accel_z","icm45686_gyro_x_dps","icm45686_gyro_y_dps","icm45686_gyro_z_dps",
+"icm42688_accel_x","icm42688_accel_y","icm42688_accel_z","icm42688_gyro_x_dps","icm42688_gyro_y_dps","icm42688_gyro_z_dps",
+"yis_accel_x","yis_accel_y","yis_accel_z","yis_gyro_x_dps","yis_gyro_y_dps","yis_gyro_z_dps",
+"icm45686_initialized","icm42688_initialized","yis_initialized","installation_calibrated",
+"icm45686_install_tilt_deg","icm42688_install_tilt_deg","icm45686_install_residual_deg","icm42688_install_residual_deg",
+"icm45686_sequence_gaps","icm42688_sequence_gaps","icm45686_timestamp_fallbacks","icm42688_timestamp_fallbacks","yis_timestamp_fallbacks",
+"icm45686_unreliable","icm42688_unreliable","yis_unreliable"]
+COUNTER_START=48
+COUNTER_COLUMNS=CSV_HEADER[48:53]
+if len(CSV_HEADER)!=FLOAT_COUNT:raise RuntimeError("triple-IMU schema must contain exactly 56 columns")

@@ -2,6 +2,7 @@
 
 #define IDENTITY_MAP {{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}}
 const AxisMap_t AXIS_MAP_IDENTITY = IDENTITY_MAP;
+const AxisMap_t AXIS_MAP_ICM42688 = IDENTITY_MAP;
 const AxisMap_t AXIS_MAP_ICM45686 = IDENTITY_MAP;
 const AxisMap_t AXIS_MAP_YIS106 = IDENTITY_MAP;
 

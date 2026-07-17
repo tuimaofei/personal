@@ -20,6 +20,7 @@ typedef struct {
 } IMU_Attitude_Config_t;
 
 typedef struct {
+    IMU_Attitude_Config_t config;
     float q0;
     float q1;
     float q2;

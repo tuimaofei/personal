@@ -50,8 +50,6 @@
 
 #define P_AT(att, r, c) ((att)->covariance[(r) * 6 + (c)])
 
-static IMU_Attitude_Config_t s_config;
-
 volatile float imu_dbg_dt_us = 0.0f;
 volatile float imu_dbg_gx_dps = 0.0f;
 volatile float imu_dbg_gy_dps = 0.0f;
@@ -587,32 +585,32 @@ void IMU_Attitude_Init(IMU_Attitude_t *att, const IMU_Attitude_Config_t *config)
     reset_covariance(att);
 
     if (config != 0) {
-        s_config = *config;
+        att->config = *config;
     } else {
-        s_config.kp = IMU_ATTITUDE_DEFAULT_KP;
-        s_config.ki = IMU_ATTITUDE_DEFAULT_KI;
-        s_config.integral_limit = IMU_ATTITUDE_DEFAULT_INTEGRAL_LIMIT;
-        s_config.gyro_deadband_dps = IMU_ATTITUDE_DEFAULT_GYRO_DEADBAND_DPS;
-        s_config.gyro_noise = IMU_ATTITUDE_DEFAULT_GYRO_NOISE;
-        s_config.gyro_bias_noise = IMU_ATTITUDE_DEFAULT_BIAS_NOISE;
-        s_config.acc_measure_noise = IMU_ATTITUDE_DEFAULT_ACC_R;
-        s_config.mag_measure_noise = IMU_ATTITUDE_DEFAULT_MAG_R;
+        att->config.kp = IMU_ATTITUDE_DEFAULT_KP;
+        att->config.ki = IMU_ATTITUDE_DEFAULT_KI;
+        att->config.integral_limit = IMU_ATTITUDE_DEFAULT_INTEGRAL_LIMIT;
+        att->config.gyro_deadband_dps = IMU_ATTITUDE_DEFAULT_GYRO_DEADBAND_DPS;
+        att->config.gyro_noise = IMU_ATTITUDE_DEFAULT_GYRO_NOISE;
+        att->config.gyro_bias_noise = IMU_ATTITUDE_DEFAULT_BIAS_NOISE;
+        att->config.acc_measure_noise = IMU_ATTITUDE_DEFAULT_ACC_R;
+        att->config.mag_measure_noise = IMU_ATTITUDE_DEFAULT_MAG_R;
     }
 
-    if (s_config.gyro_noise <= 0.0f) {
-        s_config.gyro_noise = IMU_ATTITUDE_DEFAULT_GYRO_NOISE;
+    if (att->config.gyro_noise <= 0.0f) {
+        att->config.gyro_noise = IMU_ATTITUDE_DEFAULT_GYRO_NOISE;
     }
-    if (s_config.gyro_bias_noise <= 0.0f) {
-        s_config.gyro_bias_noise = IMU_ATTITUDE_DEFAULT_BIAS_NOISE;
+    if (att->config.gyro_bias_noise <= 0.0f) {
+        att->config.gyro_bias_noise = IMU_ATTITUDE_DEFAULT_BIAS_NOISE;
     }
-    if (s_config.acc_measure_noise <= 0.0f) {
-        s_config.acc_measure_noise = IMU_ATTITUDE_DEFAULT_ACC_R;
+    if (att->config.acc_measure_noise <= 0.0f) {
+        att->config.acc_measure_noise = IMU_ATTITUDE_DEFAULT_ACC_R;
     }
-    if (s_config.mag_measure_noise <= 0.0f) {
-        s_config.mag_measure_noise = IMU_ATTITUDE_DEFAULT_MAG_R;
+    if (att->config.mag_measure_noise <= 0.0f) {
+        att->config.mag_measure_noise = IMU_ATTITUDE_DEFAULT_MAG_R;
     }
-    if (s_config.gyro_deadband_dps < 0.0f) {
-        s_config.gyro_deadband_dps = IMU_ATTITUDE_DEFAULT_GYRO_DEADBAND_DPS;
+    if (att->config.gyro_deadband_dps < 0.0f) {
+        att->config.gyro_deadband_dps = IMU_ATTITUDE_DEFAULT_GYRO_DEADBAND_DPS;
     }
 }
 
@@ -926,17 +924,17 @@ bool IMU_Attitude_Update9Axis(IMU_Attitude_t *att,
             att->gyro_bias[1] += bias_alpha * (raw_wy - att->gyro_bias[1]);
             att->gyro_bias[2] += yaw_bias_alpha * (raw_wz - att->gyro_bias[2]);
         }
-        if (s_config.ki > 0.0f && acc_trust > 0.70f) {
-            att->integral[0] += s_config.ki * correction[0] * dt;
-            att->integral[1] += s_config.ki * correction[1] * dt;
+        if (att->config.ki > 0.0f && acc_trust > 0.70f) {
+            att->integral[0] += att->config.ki * correction[0] * dt;
+            att->integral[1] += att->config.ki * correction[1] * dt;
             if (mag_usable) {
-                att->integral[2] += s_config.ki * correction[2] * dt;
+                att->integral[2] += att->config.ki * correction[2] * dt;
             } else {
                 att->integral[2] = 0.0f;
             }
-            att->integral[0] = clampf(att->integral[0], -s_config.integral_limit, s_config.integral_limit);
-            att->integral[1] = clampf(att->integral[1], -s_config.integral_limit, s_config.integral_limit);
-            att->integral[2] = clampf(att->integral[2], -s_config.integral_limit, s_config.integral_limit);
+            att->integral[0] = clampf(att->integral[0], -att->config.integral_limit, att->config.integral_limit);
+            att->integral[1] = clampf(att->integral[1], -att->config.integral_limit, att->config.integral_limit);
+            att->integral[2] = clampf(att->integral[2], -att->config.integral_limit, att->config.integral_limit);
         } else if (!mag_usable) {
             att->integral[0] = 0.0f;
             att->integral[1] = 0.0f;
@@ -944,7 +942,7 @@ bool IMU_Attitude_Update9Axis(IMU_Attitude_t *att,
         }
 
         {
-            const float gyro_deadband_rad = s_config.gyro_deadband_dps * IMU_ATTITUDE_DEG_TO_RAD;
+            const float gyro_deadband_rad = att->config.gyro_deadband_dps * IMU_ATTITUDE_DEG_TO_RAD;
 
             wx = apply_soft_deadband(raw_wx - att->gyro_bias[0], gyro_deadband_rad);
             wy = apply_soft_deadband(raw_wy - att->gyro_bias[1], gyro_deadband_rad);
@@ -954,10 +952,10 @@ bool IMU_Attitude_Update9Axis(IMU_Attitude_t *att,
         imu_dbg_gx_dps = wx * IMU_ATTITUDE_RAD_TO_DEG;
         imu_dbg_gy_dps = wy * IMU_ATTITUDE_RAD_TO_DEG;
         imu_dbg_gz_dps = wz * IMU_ATTITUDE_RAD_TO_DEG;
-        wx = wx + s_config.kp * correction[0] + att->integral[0];
-        wy = wy + s_config.kp * correction[1] + att->integral[1];
+        wx = wx + att->config.kp * correction[0] + att->integral[0];
+        wy = wy + att->config.kp * correction[1] + att->integral[1];
         if (mag_usable) {
-            wz = wz + s_config.kp * correction[2] + att->integral[2];
+            wz = wz + att->config.kp * correction[2] + att->integral[2];
         }
         imu_dbg_final_gx_dps = wx * IMU_ATTITUDE_RAD_TO_DEG;
         imu_dbg_final_gy_dps = wy * IMU_ATTITUDE_RAD_TO_DEG;

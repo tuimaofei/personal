@@ -3,55 +3,60 @@
 
 #include "YIS106.h"
 #include "axis_map.h"
-#include "icm45686.h"
 #include "imu_attitude.h"
-#include "sample_scheduler.h"
-#include <stdbool.h>
+#include "installation_calibration.h"
+#include "imu_lowpass.h"
+#include "remote_imu_stream.h"
 #include <stdint.h>
 
+enum {
+    TRIPLE_IMU_ICM45686 = 0,
+    TRIPLE_IMU_ICM42688 = 1,
+    TRIPLE_IMU_YIS106 = 2,
+    TRIPLE_IMU_SOURCE_COUNT = 3
+};
+
 typedef struct {
-    ICM45686_HandleTypeDef icm45686;
+    RemoteImuStream_t icm45686_stream;
+    RemoteImuStream_t icm42688_stream;
     YIS106_HandleTypeDef yis106;
-    ICM45686_Data_t icm_data;
+    RemoteImuSample_t icm45686_data;
+    RemoteImuSample_t icm42688_data;
     YIS106_Data_t yis_data;
     YIS106_Diagnostics_t yis_diagnostics;
-    IMU_Attitude_t icm_attitude;
+    IMU_Attitude_t icm45686_attitude;
+    IMU_Attitude_t icm42688_attitude;
     IMU_Attitude_t yis_attitude;
-    SampleScheduler_t icm_scheduler;
-    float alignment_acc_sum[2][3];
-    uint32_t alignment_sample_count[2];
-    uint32_t alignment_start_us[2];
-    uint32_t next_icm_retry_us;
-    uint32_t last_yis_sensor_timestamp;
-    uint32_t yis_filter_timestamp_us;
-    uint32_t icm_sample_timestamp_us;
-    uint32_t yis_sample_timestamp_us;
-    uint32_t last_icm_receive_us;
-    uint32_t last_yis_receive_us;
-    uint32_t icm_last_valid_us;
-    uint32_t icm_sample_count;
-    uint32_t yis_sample_count;
-    uint32_t yis_timestamp_fallback_count;
-    uint32_t yis_duplicate_count;
-    uint8_t alignment_timing[2];
-    uint8_t icm_online;
-    uint8_t icm_consecutive_errors;
-    uint8_t yis_sensor_timestamp_valid;
-    uint8_t yis_filter_timestamp_valid;
-    uint8_t icm_initialized;
-    uint8_t yis_initialized;
-    uint8_t initialized;
+    InstallationCalibration_t installation_calibration;
+    IMU_LowPass_t icm45686_lowpass;
+    UART_HandleTypeDef *yis_uart;
+    float alignment_acc_sum[TRIPLE_IMU_SOURCE_COUNT][3];
+    uint32_t alignment_sample_count[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t alignment_start_us[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t filter_timestamp_us[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t sample_timestamp_us[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t receive_timestamp_us[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t last_sender_timestamp_us[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t sample_count[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t timestamp_fallback_count[TRIPLE_IMU_SOURCE_COUNT];
+    uint32_t next_yis_retry_us;
+    uint8_t alignment_timing[TRIPLE_IMU_SOURCE_COUNT];
+    uint8_t timestamp_valid[TRIPLE_IMU_SOURCE_COUNT];
+    uint8_t initialized[TRIPLE_IMU_SOURCE_COUNT];
+    uint8_t yis_rx_started;
 } DualImuApp_t;
 
-void DualImuApp_Init(DualImuApp_t *app, SPI_HandleTypeDef *spi,
+void DualImuApp_Init(DualImuApp_t *app,
+                     UART_HandleTypeDef *icm45686_uart,
+                     UART_HandleTypeDef *icm42688_uart,
                      UART_HandleTypeDef *yis_uart, uint32_t now_us);
 void DualImuApp_Task(DualImuApp_t *app, uint32_t now_us);
-void DualImuApp_OnIcmSample(DualImuApp_t *app,
-                            const ICM45686_Data_t *sample, uint32_t now_us);
-void DualImuApp_OnYisSample(DualImuApp_t *app,
-                            const YIS106_Data_t *sample, uint32_t receive_time_us);
+void DualImuApp_OnRemoteRxEvent(DualImuApp_t *app,
+                                UART_HandleTypeDef *uart, uint16_t size,
+                                uint32_t receive_time_us);
 void DualImuApp_OnYisRxEvent(DualImuApp_t *app,
                              UART_HandleTypeDef *uart, uint16_t size,
                              uint32_t receive_time_us);
+void DualImuApp_OnUartError(DualImuApp_t *app, UART_HandleTypeDef *uart);
 
 #endif

@@ -4,20 +4,24 @@ $mainPath = Join-Path $PSScriptRoot '..\STM32G431KBU\Core\Src\main.c'
 $source = Get-Content -Raw -LiteralPath $mainPath
 
 $required = @(
-    '#define VOFA_RAW_PERIOD_US 5000U',
-    'ICM42688_CopyRawData(&icm_raw)',
-    'VOFA_Init(&huart1, VOFA_UART_BAUD)',
-    'VOFA_SendRaw6(icm_raw.accel_x'
+    '#define VOFA_EULER_PERIOD_US 5000U',
+    'VOFA_Init(&huart1, 460800U)',
+    'VOFA_Data(9U,',
+    '(float)sample_sequence',
+    '(float)(sample_timestamp_us & 0xFFFFU)',
+    '(float)(sample_timestamp_us >> 16)',
+    'imu_data.ax * STANDARD_GRAVITY_M_S2',
+    'imu_data.gx * RAD2DEG'
 )
 
 foreach ($text in $required) {
     if (-not $source.Contains($text)) {
-        throw "Missing required raw VOFA contract: $text"
+        throw "Missing required timestamped physical VOFA contract: $text"
     }
 }
 
-if ($source.Contains('VOFA_SendEuler')) {
-    throw 'Euler output must not be mixed with the six-axis raw VOFA stream'
+if ($source.Contains('VOFA_Data(3U')) {
+    throw 'Euler-only output cannot feed the common comparison algorithm'
 }
 
-Write-Output 'PASS: main sends ICM42688 raw six-axis data at 200 Hz'
+Write-Output 'PASS: main sends timestamped ICM42688 physical data at 200 Hz'

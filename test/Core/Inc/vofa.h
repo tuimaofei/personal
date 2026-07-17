@@ -1,18 +1,34 @@
-#ifndef VOFA_H
-#define VOFA_H
+#ifndef __VOFA_H
+#define __VOFA_H
 
-#include "stm32f4xx_hal.h"
-#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "main.h"
+#include <stdbool.h>
+
+typedef enum {
+  VOFA_STATUS_OK = 0,
+  VOFA_STATUS_NOT_READY,
+  VOFA_STATUS_BUSY,
+  VOFA_STATUS_HAL_ERROR
+} VOFA_Status_t;
 
 typedef struct {
-    UART_HandleTypeDef *uart;
-    uint32_t period_us;
-    uint32_t last_send_us;
-} VOFA_Handle_t;
+  uint32_t request_count;
+  uint32_t started_count;
+  uint32_t busy_drop_count;
+  uint32_t error_count;
+} VOFA_Diagnostics_t;
 
-void VOFA_Init(VOFA_Handle_t *vofa, UART_HandleTypeDef *uart, uint32_t period_us);
-void VOFA_SendFloats(VOFA_Handle_t *vofa, const float *values, uint32_t count);
-uint8_t VOFA_TaskFloats(VOFA_Handle_t *vofa, uint32_t now_us,
-                        const float *values, uint32_t count);
+bool VOFA_Init(UART_HandleTypeDef *huart, uint32_t baudrate);
+VOFA_Status_t VOFA_Data(uint32_t count, ...);
+VOFA_Status_t VOFA_DataArray(const float *values, uint32_t count);
+const VOFA_Diagnostics_t *VOFA_GetDiagnostics(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -50,6 +50,7 @@ DMA_HandleTypeDef hdma_spi1_tx;
 DMA_HandleTypeDef hdma_spi3_rx;
 DMA_HandleTypeDef hdma_spi3_tx;
 DMA_HandleTypeDef hdma_usart1_rx;
+DMA_HandleTypeDef hdma_usart1_tx;
 
 TIM_HandleTypeDef htim2;
 
@@ -75,7 +76,10 @@ static void MX_SPI3_Init(void);
 /* USER CODE BEGIN 0 */
 #define ICM42688_READ_PERIOD_US 1000U
 #define ICM42688_DROP_THRESHOLD_US 1500U
-#define VOFA_RAW_PERIOD_US 5000U
+#define ICM42688_RETRY_PERIOD_US 1000000U
+#define ICM42688_DMA_TIMEOUT_US 10000U
+#define VOFA_EULER_PERIOD_US 5000U
+#define STANDARD_GRAVITY_M_S2 9.80665f
 
 uint8_t icm_id = 0;
 IMU_Data_t imu_data;
@@ -99,9 +103,16 @@ volatile uint32_t imu_dbg_sample_drop_count = 0U;
 volatile uint32_t imu_dbg_sample_count = 0U;
 static uint32_t icm_last_read_us = 0;
 static uint8_t icm_read_pending = 0;
+static uint8_t icm_ready = 0U;
+static uint32_t icm_read_started_us = 0U;
+static uint32_t icm_next_retry_us = 0U;
+volatile uint32_t icm_init_retry_count = 0U;
+volatile uint32_t icm_dma_timeout_count = 0U;
 static uint32_t icm_last_sample_us = 0;
 static uint32_t vofa_last_us = 0;
 static uint8_t icm_raw_valid = 0U;
+static uint32_t sample_sequence = 0U;
+static uint32_t sample_timestamp_us = 0U;
 
 /* USER CODE END 0 */
 
@@ -141,11 +152,16 @@ int main(void)
   MX_TIM2_Init();
   MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
-	if (!VOFA_Init(&huart1, VOFA_UART_BAUD)) {
+	if (!VOFA_Init(&huart1, 460800U)) {
 		Error_Handler();
 	}
 
-	icm_id = ICM42688_InitUntilReady();
+	if (ICM42688_Init() == ICM42688_OK) {
+		icm_ready = 1U;
+		icm_id = ICM42688_ReadID();
+	} else {
+		icm_next_retry_us = TimeUs_Get() + ICM42688_RETRY_PERIOD_US;
+	}
 
 	HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_4);
 	__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, 0);
@@ -153,8 +169,9 @@ int main(void)
 	IMU_Attitude_Init(&imu_attitude, &imu_attitude_config);
 
 	icm_last_read_us = TimeUs_Get();
-	if (ICM42688_StartRead_DMA() == ICM42688_OK) {
+	if (icm_ready && ICM42688_StartRead_DMA() == ICM42688_OK) {
 		icm_read_pending = 1U;
+		icm_read_started_us = icm_last_read_us;
 	}
   /* USER CODE END 2 */
 
@@ -166,13 +183,13 @@ int main(void)
 
 		if(icm_dma_done) {
 			__disable_irq();
+			icm_dma_done = 0;
+			icm_read_pending = 0U;
+			__enable_irq();
 			ICM_To_FRD(&imu_data);
 			if (ICM42688_CopyRawData(&icm_raw)) {
 				icm_raw_valid = 1U;
 			}
-			icm_dma_done = 0;
-			icm_read_pending = 0U;
-			__enable_irq();
 
 			if (icm_last_sample_us != 0U) {
 				imu_dbg_sample_dt_us = (uint32_t)(loop_time_us - icm_last_sample_us);
@@ -184,6 +201,7 @@ int main(void)
 				}
 			}
 			icm_last_sample_us = loop_time_us;
+			sample_timestamp_us = loop_time_us;
 			imu_dbg_sample_count++;
 
 			if (!imu_attitude_started) {
@@ -209,23 +227,46 @@ int main(void)
 			}
     }
 
-		if (!icm_read_pending &&
+		if (!icm_ready && ((int32_t)(loop_time_us - icm_next_retry_us) >= 0)) {
+			icm_init_retry_count++;
+			if (ICM42688_Init() == ICM42688_OK) {
+				icm_ready = 1U;
+				icm_id = ICM42688_ReadID();
+				icm_last_read_us = loop_time_us;
+			} else {
+				icm_next_retry_us = loop_time_us + ICM42688_RETRY_PERIOD_US;
+			}
+		}
+
+		if (icm_ready && !icm_read_pending &&
 			((uint32_t)(loop_time_us - icm_last_read_us) >= ICM42688_READ_PERIOD_US)) {
 			icm_last_read_us = loop_time_us;
 			if (ICM42688_StartRead_DMA() == ICM42688_OK) {
 				icm_read_pending = 1U;
+				icm_read_started_us = loop_time_us;
 			}
 		}
+		if (icm_read_pending &&
+			((uint32_t)(loop_time_us - icm_read_started_us) > ICM42688_DMA_TIMEOUT_US)) {
+			ICM42688_AbortDMA();
+			icm_read_pending = 0U;
+			icm_dma_timeout_count++;
+		}
 
-		if ((uint32_t)(loop_time_us - vofa_last_us) >= VOFA_RAW_PERIOD_US) {
+		if ((uint32_t)(loop_time_us - vofa_last_us) >= VOFA_EULER_PERIOD_US) {
 			vofa_last_us = loop_time_us;
-			if (icm_raw_valid) {
-				VOFA_SendRaw6(icm_raw.accel_x,
-							  icm_raw.accel_y,
-							  icm_raw.accel_z,
-							  icm_raw.gyro_x,
-							  icm_raw.gyro_y,
-							  icm_raw.gyro_z);
+			if (sample_timestamp_us != 0U) {
+				sample_sequence++;
+				(void)VOFA_Data(9U,
+								(float)sample_sequence,
+								(float)(sample_timestamp_us & 0xFFFFU),
+								(float)(sample_timestamp_us >> 16),
+								imu_data.ax * STANDARD_GRAVITY_M_S2,
+								imu_data.ay * STANDARD_GRAVITY_M_S2,
+								imu_data.az * STANDARD_GRAVITY_M_S2,
+								imu_data.gx * RAD2DEG,
+								imu_data.gy * RAD2DEG,
+								imu_data.gz * RAD2DEG);
 			}
 		}
 		if ((HAL_GetTick() - pb0_toggle_tick) >= 1000U) {
@@ -430,7 +471,7 @@ static void MX_USART1_UART_Init(void)
 
   /* USER CODE END USART1_Init 1 */
   huart1.Instance = USART1;
-  huart1.Init.BaudRate = VOFA_UART_BAUD;
+  huart1.Init.BaudRate = 460800U;
   huart1.Init.WordLength = UART_WORDLENGTH_8B;
   huart1.Init.StopBits = UART_STOPBITS_1;
   huart1.Init.Parity = UART_PARITY_NONE;
@@ -488,6 +529,8 @@ static void MX_DMA_Init(void)
   /* DMA1_Channel5_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Channel5_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel5_IRQn);
+  HAL_NVIC_SetPriority(DMA1_Channel6_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel6_IRQn);
 
 }
 

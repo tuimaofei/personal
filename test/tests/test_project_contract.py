@@ -72,9 +72,13 @@ class ProjectContractTest(unittest.TestCase):
 
     def assert_irq_forwarding_contract(self, source):
         forwarding = {
+            "void DMA1_Stream5_IRQHandler(void)": "HAL_DMA_IRQHandler(&hdma_usart2_rx);",
+            "void DMA1_Stream2_IRQHandler(void)": "HAL_DMA_IRQHandler(&hdma_uart4_rx);",
             "void DMA2_Stream2_IRQHandler(void)": "HAL_DMA_IRQHandler(&hdma_usart1_rx);",
             "void DMA2_Stream7_IRQHandler(void)": "HAL_DMA_IRQHandler(&hdma_usart1_tx);",
             "void USART1_IRQHandler(void)": "HAL_UART_IRQHandler(&huart1);",
+            "void USART2_IRQHandler(void)": "HAL_UART_IRQHandler(&huart2);",
+            "void UART4_IRQHandler(void)": "HAL_UART_IRQHandler(&huart4);",
         }
         for signature, statement in forwarding.items():
             body = extract_braced_block_after(source, signature)
@@ -118,15 +122,20 @@ class ProjectContractTest(unittest.TestCase):
             "PA7.Signal=SPI1_MOSI",
             "PA9.Signal=USART1_TX",
             "PA10.Signal=USART1_RX",
+            "PA2.Signal=USART2_TX",
+            "PA3.Signal=USART2_RX",
             "PC10.Signal=USART3_TX",
             "PB11.Signal=USART3_RX",
+            "PA1.Signal=UART4_RX",
             "RCC.HCLKFreq_Value=168000000",
             "RCC.APB2CLKDivider=RCC_HCLK_DIV2",
             "RCC.APB2Freq_Value=84000000",
             "SPI1.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_64",
             "SPI1.CalculateBaudRate=1.3125 MBits/s",
             "USART1.BaudRate=460800",
+            "USART2.BaudRate=460800",
             "USART3.BaudRate=921600",
+            "UART4.BaudRate=460800",
             "Dma.USART1_RX.0.Direction=DMA_PERIPH_TO_MEMORY",
             "Dma.USART1_RX.0.FIFOMode=DMA_FIFOMODE_DISABLE",
             "Dma.USART1_RX.0.Instance=DMA2_Stream2",
@@ -138,6 +147,8 @@ class ProjectContractTest(unittest.TestCase):
             "Dma.USART1_RX.0.Priority=DMA_PRIORITY_LOW",
             "NVIC.DMA2_Stream2_IRQn=true\\:0\\:0\\:false\\:false\\:true\\:false\\:true\\:true",
             "NVIC.USART1_IRQn=true\\:0\\:0\\:false\\:false\\:true\\:false\\:true\\:true",
+            "NVIC.DMA1_Stream5_IRQn=true\\:0\\:0\\:false\\:false\\:true\\:false\\:true\\:true",
+            "NVIC.USART2_IRQn=true\\:0\\:0\\:false\\:false\\:true\\:false\\:true\\:true",
         )
 
     def test_generated_spi_and_chip_select_contract(self):
@@ -162,22 +173,41 @@ class ProjectContractTest(unittest.TestCase):
     def test_generated_uart_dma_and_irq_contract(self):
         self.assertIn("huart1.Instance = USART1;", self.usart_c)
         self.assertIn("huart1.Init.BaudRate = 460800;", self.usart_c)
+        self.assertIn("huart2.Instance = USART2;", self.usart_c)
+        self.assertIn("huart2.Init.BaudRate = 460800;", self.usart_c)
         self.assertIn("huart3.Instance = USART3;", self.usart_c)
         self.assertIn("huart3.Init.BaudRate = 921600;", self.usart_c)
+        self.assertIn("huart4.Instance = UART4;", self.usart_c)
+        self.assertIn("huart4.Init.BaudRate = 460800;", self.usart_c)
         self.assertIn("extern UART_HandleTypeDef huart1;", self.usart_h)
+        self.assertIn("extern UART_HandleTypeDef huart2;", self.usart_h)
         self.assertIn("extern UART_HandleTypeDef huart3;", self.usart_h)
+        self.assertIn("extern UART_HandleTypeDef huart4;", self.usart_h)
         self.assertIn("void MX_USART1_UART_Init(void);", self.usart_h)
+        self.assertIn("void MX_USART2_UART_Init(void);", self.usart_h)
         self.assertIn("void MX_USART3_UART_Init(void);", self.usart_h)
+        self.assertIn("void MX_UART4_Init(void);", self.usart_h)
         self.assert_usart3_gpio_contract(self.usart_c)
         self.assertIn("hdma_usart1_rx.Instance = DMA2_Stream2;", self.usart_c)
         self.assertIn("hdma_usart1_rx.Init.Channel = DMA_CHANNEL_4;", self.usart_c)
         self.assertIn("hdma_usart1_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;", self.usart_c)
         self.assertIn("hdma_usart1_rx.Init.Mode = DMA_NORMAL;", self.usart_c)
+        self.assertIn("hdma_usart2_rx.Instance = DMA1_Stream5;", self.usart_c)
+        self.assertIn("hdma_usart2_rx.Init.Channel = DMA_CHANNEL_4;", self.usart_c)
+        self.assertIn("hdma_usart2_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;", self.usart_c)
+        self.assertIn("hdma_usart2_rx.Init.Mode = DMA_NORMAL;", self.usart_c)
+        self.assertIn("hdma_uart4_rx.Instance = DMA1_Stream2;", self.usart_c)
+        self.assertIn("__HAL_RCC_DMA1_CLK_ENABLE();", self.dma_c)
         self.assertIn("__HAL_RCC_DMA2_CLK_ENABLE();", self.dma_c)
+        self.assertIn("HAL_NVIC_EnableIRQ(DMA1_Stream5_IRQn);", self.dma_c)
         self.assertIn("HAL_NVIC_EnableIRQ(DMA2_Stream2_IRQn);", self.dma_c)
+        self.assertIn("void DMA1_Stream5_IRQHandler(void);", self.it_h)
+        self.assertIn("void DMA1_Stream2_IRQHandler(void);", self.it_h)
         self.assertIn("void DMA2_Stream2_IRQHandler(void);", self.it_h)
         self.assertIn("void DMA2_Stream7_IRQHandler(void);", self.it_h)
         self.assertIn("void USART1_IRQHandler(void);", self.it_h)
+        self.assertIn("void USART2_IRQHandler(void);", self.it_h)
+        self.assertIn("void UART4_IRQHandler(void);", self.it_h)
         self.assert_irq_forwarding_contract(self.it_c)
 
     def test_irq_validator_rejects_forwarding_in_the_wrong_function(self):
@@ -210,10 +240,10 @@ void Decoy_IRQHandler(void)
         for text in (
             '#include "dual_imu_app.h"', '#include "dual_imu_telemetry.h"',
             '#include "time_us.h"', '#include "vofa.h"',
-            "MX_USART3_UART_Init();", "TimeUs_Init();",
-            "DualImuApp_Init(&dual_imu_app, &hspi1, &huart1",
-            "VOFA_Init(&vofa, &huart3, 10000U);",
-            "DualImuTelemetry_Init(&telemetry, &dual_imu_app, &vofa);",
+            "MX_USART2_UART_Init();", "MX_USART3_UART_Init();", "MX_UART4_Init();", "TimeUs_Init();",
+            "DualImuApp_Init(&dual_imu_app, &huart2, &huart4, &huart1",
+            "VOFA_Init(&huart3, 921600U);",
+            "DualImuTelemetry_Init(&telemetry, &dual_imu_app, 10000U);",
             "DualImuApp_Task(&dual_imu_app, now_us);",
             "DualImuTelemetry_Task(&telemetry, now_us);",
         ):
@@ -229,6 +259,10 @@ void Decoy_IRQHandler(void)
         )
         self.assertIn("HAL_UART_RXEVENT_HT", body)
         self.assertIn(
+            "DualImuApp_OnRemoteRxEvent(&dual_imu_app, huart, Size, TimeUs_Get());",
+            body,
+        )
+        self.assertIn(
             "DualImuApp_OnYisRxEvent(&dual_imu_app, huart, Size, TimeUs_Get());",
             body,
         )
@@ -236,8 +270,8 @@ void Decoy_IRQHandler(void)
     def test_keil_project_has_each_application_source_exactly_once(self):
         names = (
             "imu_attitude.c", "axis_map.c", "sample_scheduler.c", "time_us.c",
-            "icm45686.c", "YIS106.c", "dual_imu_app.c", "vofa.c",
-            "dual_imu_telemetry.c",
+            "icm45686.c", "icm42688.c", "YIS106.c", "dual_imu_app.c", "vofa.c",
+            "dual_imu_telemetry.c", "remote_imu_stream.c",
         )
         for name in names:
             self.assertEqual(self.project.count(f"<FileName>{name}</FileName>"), 1, name)
