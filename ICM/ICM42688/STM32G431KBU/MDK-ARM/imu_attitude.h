@@ -8,8 +8,8 @@ extern "C" {
 #include <stdbool.h>
 #include <stdint.h>
 
-#define DEG2RAD                 0.0174532925f
-#define RAD2DEG                 57.2957795f
+#define DEG2RAD 0.0174532925f
+#define RAD2DEG 57.2957795f
 
 typedef struct {
     float ax;
@@ -36,10 +36,20 @@ typedef struct {
 } IMU_Attitude_Config_t;
 
 typedef struct {
+    IMU_Attitude_Config_t config;
     float q0;
     float q1;
     float q2;
     float q3;
+    float gyro_yaw_q0;
+    float gyro_yaw_q1;
+    float gyro_yaw_q2;
+    float gyro_yaw_q3;
+    float output_q0;
+    float output_q1;
+    float output_q2;
+    float output_q3;
+    float gyro_yaw_raw;
     float roll;
     float pitch;
     float yaw;
@@ -61,6 +71,7 @@ typedef struct {
     float update_dt_s;
     float update_rate_hz;
     float static_time_s;
+    float tilt_recovery_static_time_s;
     float last_w[3];
     float gyro_bias_init_sum[3];
     float gyro_bias_init_time_s;
@@ -73,6 +84,8 @@ typedef struct {
     bool mag_disturbed;
     bool gyro_history_valid;
     bool gyro_bias_initialized;
+    bool gyro_yaw_initialized;
+    bool attitude_unreliable;
 } IMU_Attitude_t;
 
 extern volatile float imu_dbg_dt_us;
@@ -100,12 +113,20 @@ void IMU_Attitude_AlignEuler(IMU_Attitude_t *att,
                              float reference_roll_deg,
                              float reference_pitch_deg,
                              float reference_yaw_deg);
+void IMU_Attitude_AlignPitch(IMU_Attitude_t *att, float reference_pitch_deg);
+void IMU_Attitude_SetPitchOffset(IMU_Attitude_t *att, float pitch_offset_deg);
 void IMU_Attitude_AlignYaw(IMU_Attitude_t *att, float reference_yaw_deg);
 void IMU_Attitude_ResetYaw(IMU_Attitude_t *att);
 bool IMU_Attitude_Update(IMU_Attitude_t *att,
                          float ax, float ay, float az,
                          float gx_dps, float gy_dps, float gz_dps,
                          uint32_t timestamp_us);
+bool IMU_Attitude_Update9Axis(IMU_Attitude_t *att,
+                              float ax, float ay, float az,
+                              float gx_dps, float gy_dps, float gz_dps,
+                              float mx, float my, float mz,
+                              bool mag_valid,
+                              uint32_t timestamp_us);
 
 #ifdef __cplusplus
 }

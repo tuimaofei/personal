@@ -91,12 +91,13 @@ extern volatile uint32_t icm_dbg_last_hal_status;
 
 uint8_t ICM42688_ReadID(void);
 ICM42688_Status_t ICM42688_HW_Init(void);
-uint8_t ICM42688_InitUntilReady(void);
+ICM42688_Status_t ICM42688_Init(void);
 ICM42688_Status_t ICM42688_GyroCalib(void);
 ICM42688_Status_t ICM42688_StartRead_DMA(void);
 ICM42688_Status_t ICM42688_SPI_RW(uint8_t addr, uint8_t tx_data, uint8_t *rx_data, uint16_t data_len);
 void ICM42688_SPI_Callback(SPI_HandleTypeDef *hspi);
 bool ICM42688_CopyRawData(ICM42688_RawData_t *raw);
 void ICM_To_FRD(IMU_Data_t *imu_data);
+void ICM42688_AbortDMA(void);
 
 #endif /* __ICM42688_H */

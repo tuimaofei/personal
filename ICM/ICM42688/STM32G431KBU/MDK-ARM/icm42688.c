@@ -80,30 +80,21 @@ uint8_t ICM42688_ReadID(void)
     return dev_id;
 }
 
-uint8_t ICM42688_InitUntilReady(void)
+ICM42688_Status_t ICM42688_Init(void)
 {
-    uint8_t dev_id;
+    ICM42688_Status_t status;
 
-    while (1) {
-        if (ICM42688_HW_Init() != ICM42688_OK) {
-            HAL_Delay(10);
-            continue;
-        }
-
-        dev_id = ICM42688_ReadID();
-        if (dev_id != ICM42688_WHO_AM_I_VALUE) {
-            HAL_Delay(10);
-            continue;
-        }
-
-        HAL_Delay(10);
-        if (ICM42688_GyroCalib() != ICM42688_OK) {
-            HAL_Delay(10);
-            continue;
-        }
-
-        return dev_id;
+    if (ICM42688_ReadID() != ICM42688_WHO_AM_I_VALUE) {
+        return ICM42688_ERR_DEV_ID;
     }
+    status = ICM42688_HW_Init();
+    if (status != ICM42688_OK) {
+        return status;
+    }
+    if (ICM42688_ReadID() != ICM42688_WHO_AM_I_VALUE) {
+        return ICM42688_ERR_DEV_ID;
+    }
+    return ICM42688_GyroCalib();
 }
 
 ICM42688_Status_t ICM42688_HW_Init(void)
@@ -334,6 +325,13 @@ bool ICM42688_CopyRawData(ICM42688_RawData_t *raw)
 
     *raw = icm_data.raw;
     return true;
+}
+
+void ICM42688_AbortDMA(void)
+{
+    (void)HAL_SPI_Abort(ICM42688_SPI_HANDLE);
+    ICM42688_CS_Control(GPIO_PIN_SET);
+    icm_dma_done = 0U;
 }
 
 void ICM_To_FRD(IMU_Data_t *imu_data)
