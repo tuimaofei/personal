@@ -18,7 +18,7 @@ int main(void)
     for (i = 0; i < 600; i++) {
         ts_us += 5000U;
         (void)IMU_Attitude_Update(&att, 0.0f, 0.0f, 1.0f,
-                                  0.0f, 0.0f, 0.5f,
+                                  0.0f, 0.0f, 2.0f,
                                   ts_us);
     }
 
@@ -26,8 +26,8 @@ int main(void)
         printf("gyro bias did not initialize\n");
         return 1;
     }
-    if (absf(att.gyro_yaw_raw) > 0.8f) {
-        printf("gyro yaw drifted %.3f deg despite initialized bias %.3f dps\n",
+    if (absf(att.gyro_yaw_raw) > 0.2f) {
+        printf("startup gyro yaw retained %.3f deg despite initialized bias %.3f dps\n",
                att.gyro_yaw_raw,
                att.gyro_bias[2] * 57.295779513082320876f);
         return 1;

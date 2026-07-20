@@ -1,6 +1,17 @@
 #include "dual_imu_telemetry.h"
 #include <string.h>
 
+static void pack_attitude_debug(float *f, size_t first,
+                                const IMU_Attitude_t *att)
+{
+    memcpy(&f[first], att->gyro_bias, 3U * sizeof(float));
+    f[first + 3U] = att->acc_trust;
+    f[first + 4U] = att->output_q0;
+    f[first + 5U] = att->output_q1;
+    f[first + 6U] = att->output_q2;
+    f[first + 7U] = att->output_q3;
+}
+
 size_t DualImuTelemetry_Pack(const DualImuApp_t *a,float t,float *f,size_t cap)
 {
     const RemoteImuDiagnostics_t *d456,*d426;
@@ -23,6 +34,12 @@ size_t DualImuTelemetry_Pack(const DualImuApp_t *a,float t,float *f,size_t cap)
     f[TELEM_456_SEQUENCE_GAPS]=(float)d456->sequence_gap_count;f[TELEM_426_SEQUENCE_GAPS]=(float)d426->sequence_gap_count;
     f[TELEM_456_TIMESTAMP_FALLBACKS]=(float)a->timestamp_fallback_count[0];f[TELEM_426_TIMESTAMP_FALLBACKS]=(float)a->timestamp_fallback_count[1];f[TELEM_YIS_TIMESTAMP_FALLBACKS]=(float)a->timestamp_fallback_count[2];
     f[TELEM_456_UNRELIABLE]=(float)a->icm45686_attitude.attitude_unreliable;f[TELEM_426_UNRELIABLE]=(float)a->icm42688_attitude.attitude_unreliable;f[TELEM_YIS_UNRELIABLE]=(float)a->yis_attitude.attitude_unreliable;
+    pack_attitude_debug(f,TELEM_456_BIAS_X,&a->icm45686_attitude);
+    pack_attitude_debug(f,TELEM_426_BIAS_X,&a->icm42688_attitude);
+    pack_attitude_debug(f,TELEM_YIS_BIAS_X,&a->yis_attitude);
+    f[TELEM_456_SHADOW_PITCH]=a->icm45686_shadow_attitude.pitch;
+    f[TELEM_456_SHADOW_YAW]=a->icm45686_shadow_attitude.yaw;
+    f[TELEM_456_SHADOW_ROLL]=a->icm45686_shadow_attitude.roll;
     return DUAL_IMU_TELEMETRY_COUNT;
 }
 void DualImuTelemetry_Init(DualImuTelemetry_t *t,DualImuApp_t *a,uint32_t p){if(!t)return;memset(t,0,sizeof(*t));t->app=a;t->period_us=p;}

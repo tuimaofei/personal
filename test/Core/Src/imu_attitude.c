@@ -223,10 +223,97 @@ static void integrate_gyro_yaw_quat(IMU_Attitude_t *att,
 
 static float output_yaw_base(const IMU_Attitude_t *att)
 {
-    if (att->gyro_yaw_initialized && !att->mag_reference_valid) {
-        return att->gyro_yaw_raw;
-    }
     return att->yaw_raw;
+}
+
+static void gravity_from_quat(float q0, float q1, float q2, float q3,
+                              float g[3])
+{
+    g[0] = 2.0f * (q1 * q3 - q0 * q2);
+    g[1] = 2.0f * (q0 * q1 + q2 * q3);
+    g[2] = q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3;
+}
+
+static void euler_from_quat(float q0, float q1, float q2, float q3,
+                            float *roll, float *pitch, float *yaw)
+{
+    const float sin_pitch = clampf(2.0f * (q0 * q2 - q3 * q1), -1.0f, 1.0f);
+
+    *roll = atan2f(2.0f * (q0 * q1 + q2 * q3),
+                   1.0f - 2.0f * (q1 * q1 + q2 * q2)) * IMU_ATTITUDE_RAD_TO_DEG;
+    *pitch = asinf(sin_pitch) * IMU_ATTITUDE_RAD_TO_DEG;
+    *yaw = atan2f(2.0f * (q0 * q3 + q1 * q2),
+                  1.0f - 2.0f * (q2 * q2 + q3 * q3)) * IMU_ATTITUDE_RAD_TO_DEG;
+}
+
+static void normalize_output_quat(IMU_Attitude_t *att)
+{
+    float norm = att->output_q0 * att->output_q0 +
+                 att->output_q1 * att->output_q1 +
+                 att->output_q2 * att->output_q2 +
+                 att->output_q3 * att->output_q3;
+
+    if (norm <= IMU_ATTITUDE_EPS) {
+        att->output_q0 = att->q0;
+        att->output_q1 = att->q1;
+        att->output_q2 = att->q2;
+        att->output_q3 = att->q3;
+        return;
+    }
+    norm = 1.0f / sqrtf(norm);
+    att->output_q0 *= norm;
+    att->output_q1 *= norm;
+    att->output_q2 *= norm;
+    att->output_q3 *= norm;
+}
+
+static void build_no_twist_tilt_output(IMU_Attitude_t *att)
+{
+    float target_g[3];
+    float gyro_g[3];
+    float rw;
+    float rx;
+    float ry;
+    float rz;
+    float norm;
+    float dot;
+    const float q0 = att->gyro_yaw_q0;
+    const float q1 = att->gyro_yaw_q1;
+    const float q2 = att->gyro_yaw_q2;
+    const float q3 = att->gyro_yaw_q3;
+
+    gravity_from_quat(att->q0, att->q1, att->q2, att->q3, target_g);
+    gravity_from_quat(q0, q1, q2, q3, gyro_g);
+    dot = clampf(target_g[0] * gyro_g[0] +
+                 target_g[1] * gyro_g[1] +
+                 target_g[2] * gyro_g[2], -1.0f, 1.0f);
+    rw = 1.0f + dot;
+    rx = target_g[1] * gyro_g[2] - target_g[2] * gyro_g[1];
+    ry = target_g[2] * gyro_g[0] - target_g[0] * gyro_g[2];
+    rz = target_g[0] * gyro_g[1] - target_g[1] * gyro_g[0];
+    if (rw <= 1.0e-6f) {
+        rw = 0.0f;
+        if (fabsf(target_g[0]) < fabsf(target_g[1])) {
+            rx = 0.0f;
+            ry = -target_g[2];
+            rz = target_g[1];
+        } else {
+            rx = -target_g[2];
+            ry = 0.0f;
+            rz = target_g[0];
+        }
+    }
+    norm = 1.0f / sqrtf(rw * rw + rx * rx + ry * ry + rz * rz);
+    rw *= norm;
+    rx *= norm;
+    ry *= norm;
+    rz *= norm;
+
+    att->output_q0 = q0 * rw - q1 * rx - q2 * ry - q3 * rz;
+    att->output_q1 = q0 * rx + q1 * rw + q2 * rz - q3 * ry;
+    att->output_q2 = q0 * ry - q1 * rz + q2 * rw + q3 * rx;
+    att->output_q3 = q0 * rz + q1 * ry - q2 * rx + q3 * rw;
+    normalize_output_quat(att);
 }
 
 static void update_euler(IMU_Attitude_t *att)
@@ -235,13 +322,9 @@ static void update_euler(IMU_Attitude_t *att)
     const float q1 = att->q1;
     const float q2 = att->q2;
     const float q3 = att->q3;
-    const float sin_pitch = clampf(2.0f * (q0 * q2 - q3 * q1), -1.0f, 1.0f);
 
-    att->roll_raw = atan2f(2.0f * (q0 * q1 + q2 * q3),
-                           1.0f - 2.0f * (q1 * q1 + q2 * q2)) * IMU_ATTITUDE_RAD_TO_DEG;
-    att->pitch_raw = asinf(sin_pitch) * IMU_ATTITUDE_RAD_TO_DEG;
-    att->yaw_raw = atan2f(2.0f * (q0 * q3 + q1 * q2),
-                          1.0f - 2.0f * (q2 * q2 + q3 * q3)) * IMU_ATTITUDE_RAD_TO_DEG;
+    euler_from_quat(q0, q1, q2, q3,
+                    &att->roll_raw, &att->pitch_raw, &att->yaw_raw);
     if (att->gyro_yaw_initialized) {
         const float gy0 = att->gyro_yaw_q0;
         const float gy1 = att->gyro_yaw_q1;
@@ -254,12 +337,24 @@ static void update_euler(IMU_Attitude_t *att)
         att->gyro_yaw_raw = att->yaw_raw;
     }
 
-    att->roll = att->euler_aligned ? wrap_180(att->roll_raw + att->roll_offset) : att->roll_raw;
-    att->pitch = att->euler_aligned ? wrap_180(att->pitch_raw + att->pitch_offset) : att->pitch_raw;
-    att->yaw = att->yaw_aligned ? wrap_180(output_yaw_base(att) + att->yaw_offset) :
-                                  output_yaw_base(att);
-
-    {
+    if (!att->euler_aligned && !att->yaw_aligned) {
+        if (att->output_mode == IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT &&
+            att->gyro_yaw_initialized) {
+            build_no_twist_tilt_output(att);
+        } else {
+            att->output_q0 = att->q0;
+            att->output_q1 = att->q1;
+            att->output_q2 = att->q2;
+            att->output_q3 = att->q3;
+        }
+        euler_from_quat(att->output_q0, att->output_q1,
+                        att->output_q2, att->output_q3,
+                        &att->roll, &att->pitch, &att->yaw);
+    } else {
+        att->roll = att->euler_aligned ? wrap_180(att->roll_raw + att->roll_offset) : att->roll_raw;
+        att->pitch = att->euler_aligned ? wrap_180(att->pitch_raw + att->pitch_offset) : att->pitch_raw;
+        att->yaw = att->yaw_aligned ? wrap_180(output_yaw_base(att) + att->yaw_offset) :
+                                      output_yaw_base(att);
         const float half_roll = 0.5f * att->roll * IMU_ATTITUDE_DEG_TO_RAD;
         const float half_pitch = 0.5f * att->pitch * IMU_ATTITUDE_DEG_TO_RAD;
         const float half_yaw = 0.5f * att->yaw * IMU_ATTITUDE_DEG_TO_RAD;
@@ -331,6 +426,7 @@ static bool collect_initial_gyro_bias(IMU_Attitude_t *att,
         att->integral[2] = 0.0f;
         att->static_time_s = 0.0f;
         att->gyro_history_valid = false;
+        reset_gyro_yaw_quat(att);
         reset_gyro_bias_init(att);
         return false;
     }
@@ -612,6 +708,39 @@ void IMU_Attitude_Init(IMU_Attitude_t *att, const IMU_Attitude_Config_t *config)
     if (att->config.gyro_deadband_dps < 0.0f) {
         att->config.gyro_deadband_dps = IMU_ATTITUDE_DEFAULT_GYRO_DEADBAND_DPS;
     }
+}
+
+void IMU_Attitude_SetOutputMode(IMU_Attitude_t *att,
+                                IMU_Attitude_OutputMode_t mode)
+{
+    if (att == 0) {
+        return;
+    }
+    if (mode != IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT) {
+        mode = IMU_ATTITUDE_OUTPUT_FUSED;
+    }
+    att->output_mode = mode;
+    update_euler(att);
+}
+
+void IMU_Attitude_SeedGyroBiasDps(IMU_Attitude_t *att,
+                                  float gx_dps, float gy_dps, float gz_dps)
+{
+    if (att == 0) {
+        return;
+    }
+    att->gyro_bias[0] = gx_dps * IMU_ATTITUDE_DEG_TO_RAD;
+    att->gyro_bias[1] = gy_dps * IMU_ATTITUDE_DEG_TO_RAD;
+    att->gyro_bias[2] = gz_dps * IMU_ATTITUDE_DEG_TO_RAD;
+    att->gyro_bias_initialized = true;
+    att->integral[0] = 0.0f;
+    att->integral[1] = 0.0f;
+    att->integral[2] = 0.0f;
+    att->static_time_s = 0.0f;
+    att->gyro_history_valid = false;
+    reset_gyro_yaw_quat(att);
+    reset_gyro_bias_init(att);
+    update_euler(att);
 }
 
 bool IMU_Attitude_InitFromAccel(IMU_Attitude_t *att,

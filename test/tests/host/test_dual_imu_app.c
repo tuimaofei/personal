@@ -1,5 +1,6 @@
 #include "dual_imu_app.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 
 static YIS106_Data_t pending_yis;
@@ -46,7 +47,14 @@ int main(void)
 
     DualImuApp_Init(&app, &u2, &u4, &u1, 0U);
     assert(&app.icm45686_attitude != &app.icm42688_attitude);
+    assert(&app.icm45686_shadow_attitude != &app.icm45686_attitude);
     assert(&app.icm42688_attitude != &app.yis_attitude);
+    assert(app.icm45686_attitude.output_mode == IMU_ATTITUDE_OUTPUT_FUSED);
+    assert(app.icm45686_shadow_attitude.output_mode ==
+           IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT);
+    assert(app.icm42688_attitude.output_mode ==
+           IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT);
+    assert(app.yis_attitude.output_mode == IMU_ATTITUDE_OUTPUT_FUSED);
 
     memset(&pending_yis, 0, sizeof(pending_yis));
     pending_yis.accel_z = 9.80665f;
@@ -55,14 +63,17 @@ int main(void)
     pending_yis.host_receive_timestamp_us = 5000U;
     for (t = 5000U; t <= 3100000U; t += 5000U) {
         queue_remote(&app.icm45686_stream, t / 5000U, t, t, 0.0f);
-        queue_remote(&app.icm42688_stream, t / 5000U, t, t, 0.0f);
+        queue_remote(&app.icm42688_stream, t / 5000U, t, t, 5.2f);
         pending_yis.host_receive_timestamp_us = t;
         yis_pending = 1;
         DualImuApp_Task(&app, t);
     }
     assert(app.initialized[TRIPLE_IMU_ICM45686]);
+    assert(app.icm45686_shadow_initialized);
     assert(app.initialized[TRIPLE_IMU_ICM42688]);
     assert(app.initialized[TRIPLE_IMU_YIS106]);
+    assert(app.icm42688_attitude.gyro_bias_initialized);
+    assert(fabsf(app.icm42688_attitude.gyro_bias[2] * 57.2957795f - 5.2f) < 0.05f);
     assert(InstallationCalibration_IsReady(&app.installation_calibration));
 
     queue_remote(&app.icm45686_stream, 622U, 3110000U, 3110000U, 20.0f);
@@ -70,5 +81,6 @@ int main(void)
     assert(app.sample_count[TRIPLE_IMU_ICM45686] >
            app.sample_count[TRIPLE_IMU_ICM42688]);
     assert(app.icm45686_attitude.yaw != app.icm42688_attitude.yaw);
+    assert(app.icm45686_shadow_attitude.yaw != 0.0f);
     return 0;
 }

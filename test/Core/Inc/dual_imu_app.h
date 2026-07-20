@@ -25,12 +25,14 @@ typedef struct {
     YIS106_Data_t yis_data;
     YIS106_Diagnostics_t yis_diagnostics;
     IMU_Attitude_t icm45686_attitude;
+    IMU_Attitude_t icm45686_shadow_attitude;
     IMU_Attitude_t icm42688_attitude;
     IMU_Attitude_t yis_attitude;
     InstallationCalibration_t installation_calibration;
     IMU_LowPass_t icm45686_lowpass;
     UART_HandleTypeDef *yis_uart;
     float alignment_acc_sum[TRIPLE_IMU_SOURCE_COUNT][3];
+    float alignment_gyro_sum[TRIPLE_IMU_SOURCE_COUNT][3];
     uint32_t alignment_sample_count[TRIPLE_IMU_SOURCE_COUNT];
     uint32_t alignment_start_us[TRIPLE_IMU_SOURCE_COUNT];
     uint32_t filter_timestamp_us[TRIPLE_IMU_SOURCE_COUNT];
@@ -43,6 +45,7 @@ typedef struct {
     uint8_t alignment_timing[TRIPLE_IMU_SOURCE_COUNT];
     uint8_t timestamp_valid[TRIPLE_IMU_SOURCE_COUNT];
     uint8_t initialized[TRIPLE_IMU_SOURCE_COUNT];
+    uint8_t icm45686_shadow_initialized;
     uint8_t yis_rx_started;
 } DualImuApp_t;
 

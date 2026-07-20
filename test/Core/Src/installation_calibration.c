@@ -4,6 +4,7 @@
 
 #define CAL_DURATION_US 2000000U
 #define CAL_GYRO_MAX_DPS 2.0f
+#define CAL_ICM42688_GYRO_MAX_DPS 6.0f
 #define CAL_ACC_MIN 7.8f
 #define CAL_ACC_MAX 11.8f
 #define RAD2DEG 57.2957795131f
@@ -15,8 +16,8 @@ static void identity(float r[3][3])
 { memset(r,0,9U*sizeof(float));r[0][0]=r[1][1]=r[2][2]=1.0f; }
 static float clamp1(float x){if(x>1.0f)return 1.0f;if(x< -1.0f)return -1.0f;return x;}
 
-static uint8_t static_sample(const float a[3],const float g[3])
-{ float an=norm3(a),gn=norm3(g);return (an>=CAL_ACC_MIN&&an<=CAL_ACC_MAX&&gn<CAL_GYRO_MAX_DPS)?1U:0U; }
+static uint8_t static_sample(uint8_t source,const float a[3],const float g[3])
+{ float an=norm3(a),gn=norm3(g);float limit=(source==INSTALL_CAL_ICM42688)?CAL_ICM42688_GYRO_MAX_DPS:CAL_GYRO_MAX_DPS;return (an>=CAL_ACC_MIN&&an<=CAL_ACC_MAX&&gn<limit)?1U:0U; }
 
 static void rotation_between(const float from[3],const float to[3],float r[3][3],float *angle)
 {
@@ -58,7 +59,7 @@ void InstallationCalibration_Init(InstallationCalibration_t *c)
 void InstallationCalibration_AddSample(InstallationCalibration_t *c,uint8_t s,const float a[3],const float g[3],uint32_t t)
 {
     unsigned i;if(!c||c->ready||s>=3||!a||!g)return;
-    if(!static_sample(a,g)){memset(c->acc_sum[s],0,sizeof(c->acc_sum[s]));c->sample_count[s]=0;c->timing[s]=0;return;}
+    if(!static_sample(s,a,g)){memset(c->acc_sum[s],0,sizeof(c->acc_sum[s]));c->sample_count[s]=0;c->timing[s]=0;return;}
     if(!c->timing[s]){c->timing[s]=1;c->start_us[s]=t;}
     for(i=0;i<3;i++) c->acc_sum[s][i]+=a[i];
     c->sample_count[s]++;

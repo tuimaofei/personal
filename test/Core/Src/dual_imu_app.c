@@ -8,17 +8,21 @@
 #define MIN_DT_US 1000U
 #define MAX_DT_US 20000U
 #define STATIC_GYRO_DPS 2.0f
+#define ICM42688_STARTUP_GYRO_DPS 6.0f
 #define ACCEL_NORM_MIN 7.8f
 #define ACCEL_NORM_MAX 11.8f
 #define ICM45686_INPUT_HZ 200.0f
 #define ICM45686_LOWPASS_HZ 50.0f
 
-static uint8_t is_static_sample(const float acc[3], const float gyro[3])
+static uint8_t is_static_sample(uint8_t source,
+                                const float acc[3], const float gyro[3])
 {
     float an = sqrtf(acc[0]*acc[0] + acc[1]*acc[1] + acc[2]*acc[2]);
     float gn = sqrtf(gyro[0]*gyro[0] + gyro[1]*gyro[1] + gyro[2]*gyro[2]);
+    float gyro_limit = (source == TRIPLE_IMU_ICM42688) ?
+                       ICM42688_STARTUP_GYRO_DPS : STATIC_GYRO_DPS;
     return (an >= ACCEL_NORM_MIN && an <= ACCEL_NORM_MAX &&
-            gn < STATIC_GYRO_DPS) ? 1U : 0U;
+            gn < gyro_limit) ? 1U : 0U;
 }
 
 static IMU_Attitude_t *attitude_for(DualImuApp_t *app, uint8_t source)
@@ -32,6 +36,8 @@ static void reset_alignment(DualImuApp_t *app, uint8_t source)
 {
     memset(app->alignment_acc_sum[source], 0,
            sizeof(app->alignment_acc_sum[source]));
+    memset(app->alignment_gyro_sum[source], 0,
+           sizeof(app->alignment_gyro_sum[source]));
     app->alignment_sample_count[source] = 0U;
     app->alignment_timing[source] = 0U;
 }
@@ -58,7 +64,7 @@ static void process_physical_sample(DualImuApp_t *app, uint8_t source,
     acc = calibrated_acc;
     gyro = calibrated_gyro;
     if (!app->initialized[source]) {
-        if (!is_static_sample(acc, gyro)) {
+        if (!is_static_sample(source, acc, gyro)) {
             reset_alignment(app, source);
             return;
         }
@@ -69,6 +75,9 @@ static void process_physical_sample(DualImuApp_t *app, uint8_t source,
         app->alignment_acc_sum[source][0] += acc[0];
         app->alignment_acc_sum[source][1] += acc[1];
         app->alignment_acc_sum[source][2] += acc[2];
+        app->alignment_gyro_sum[source][0] += gyro[0];
+        app->alignment_gyro_sum[source][1] += gyro[1];
+        app->alignment_gyro_sum[source][2] += gyro[2];
         app->alignment_sample_count[source]++;
         if ((uint32_t)(receive_time_us - app->alignment_start_us[source]) <
             ALIGNMENT_DURATION_US) return;
@@ -78,12 +87,34 @@ static void process_physical_sample(DualImuApp_t *app, uint8_t source,
                                       app->alignment_acc_sum[source][1] / count,
                                       app->alignment_acc_sum[source][2] / count,
                                       filter_time_us)) {
+            if (source == TRIPLE_IMU_ICM45686) {
+                app->icm45686_shadow_initialized =
+                    IMU_Attitude_InitFromAccel(
+                        &app->icm45686_shadow_attitude,
+                        app->alignment_acc_sum[source][0] / count,
+                        app->alignment_acc_sum[source][1] / count,
+                        app->alignment_acc_sum[source][2] / count,
+                        filter_time_us) ? 1U : 0U;
+            }
+            if (source == TRIPLE_IMU_ICM42688) {
+                IMU_Attitude_SeedGyroBiasDps(
+                    attitude,
+                    app->alignment_gyro_sum[source][0] / count,
+                    app->alignment_gyro_sum[source][1] / count,
+                    app->alignment_gyro_sum[source][2] / count);
+            }
             app->initialized[source] = 1U;
         }
         return;
     }
     (void)IMU_Attitude_Update(attitude, acc[0], acc[1], acc[2],
                              gyro[0], gyro[1], gyro[2], filter_time_us);
+    if (source == TRIPLE_IMU_ICM45686 &&
+        app->icm45686_shadow_initialized) {
+        (void)IMU_Attitude_Update(&app->icm45686_shadow_attitude,
+                                 acc[0], acc[1], acc[2],
+                                 gyro[0], gyro[1], gyro[2], filter_time_us);
+    }
 }
 
 static uint32_t remote_filter_time(DualImuApp_t *app, uint8_t source,
@@ -171,7 +202,12 @@ void DualImuApp_Init(DualImuApp_t *app,
     app->yis_rx_started = (YIS106_Begin(&app->yis106, yis_uart) == YIS106_OK);
     app->next_yis_retry_us = now_us + YIS_RETRY_US;
     IMU_Attitude_Init(&app->icm45686_attitude, 0);
+    IMU_Attitude_Init(&app->icm45686_shadow_attitude, 0);
+    IMU_Attitude_SetOutputMode(&app->icm45686_shadow_attitude,
+                               IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT);
     IMU_Attitude_Init(&app->icm42688_attitude, 0);
+    IMU_Attitude_SetOutputMode(&app->icm42688_attitude,
+                               IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT);
     IMU_Attitude_Init(&app->yis_attitude, 0);
     InstallationCalibration_Init(&app->installation_calibration);
     IMU_LowPass_Init(&app->icm45686_lowpass, ICM45686_INPUT_HZ,

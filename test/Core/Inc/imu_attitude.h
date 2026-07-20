@@ -19,6 +19,11 @@ typedef struct {
     float mag_measure_noise;
 } IMU_Attitude_Config_t;
 
+typedef enum {
+    IMU_ATTITUDE_OUTPUT_FUSED = 0,
+    IMU_ATTITUDE_OUTPUT_GYRO_NO_TWIST_TILT = 1
+} IMU_Attitude_OutputMode_t;
+
 typedef struct {
     IMU_Attitude_Config_t config;
     float q0;
@@ -70,6 +75,7 @@ typedef struct {
     bool gyro_bias_initialized;
     bool gyro_yaw_initialized;
     bool attitude_unreliable;
+    IMU_Attitude_OutputMode_t output_mode;
 } IMU_Attitude_t;
 
 extern volatile float imu_dbg_dt_us;
@@ -101,6 +107,10 @@ void IMU_Attitude_AlignPitch(IMU_Attitude_t *att, float reference_pitch_deg);
 void IMU_Attitude_SetPitchOffset(IMU_Attitude_t *att, float pitch_offset_deg);
 void IMU_Attitude_AlignYaw(IMU_Attitude_t *att, float reference_yaw_deg);
 void IMU_Attitude_ResetYaw(IMU_Attitude_t *att);
+void IMU_Attitude_SetOutputMode(IMU_Attitude_t *att,
+                                IMU_Attitude_OutputMode_t mode);
+void IMU_Attitude_SeedGyroBiasDps(IMU_Attitude_t *att,
+                                  float gx_dps, float gy_dps, float gz_dps);
 bool IMU_Attitude_Update(IMU_Attitude_t *att,
                          float ax, float ay, float az,
                          float gx_dps, float gy_dps, float gz_dps,
